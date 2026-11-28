@@ -7,4 +7,4 @@ npm ci
 npm run dev
 ```
 
-打开 [http://localhost:3000/desk](http://localhost:3000/desk) 即可在 Demo Mode 下操作。真实服务配置见 [.env.example](.env.example)，对接顺序和业务规则见 [组员 C 对接指引](00_给组员C的交接说明与对接指引.md)。
+打开 [http://localhost:3000/desk](http://localhost:3000/desk) 即可在 Demo Mode 下操作。真实服务配置见 [.env.example](.env.example)。
