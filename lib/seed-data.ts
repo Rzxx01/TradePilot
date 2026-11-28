@@ -1,0 +1,52 @@
+import { z } from "zod";
+import inquiryJson from "../data/inquiries/samples.json";
+import productJson from "../data/products.json";
+import cardJson from "../data/cards.json";
+import anchorJson from "../data/zhihu-anchors.json";
+import censusJson from "../data/census-851762.json";
+import { InquirySampleSchema, KnowledgeCardSchema, RouteProductSchema } from "../shared/schema";
+
+export const inquiries = z.array(InquirySampleSchema).parse(inquiryJson);
+export const products = z.array(RouteProductSchema).parse(productJson);
+export const cards = z.array(KnowledgeCardSchema).parse(cardJson);
+
+const anchorText = z.string().trim().min(1);
+export const zhihuAnchors = z.array(z.object({
+  id: anchorText,
+  aliases: z.array(anchorText).min(1),
+  query: anchorText,
+  card_id: anchorText.optional(),
+}).strict()).refine((anchors) =>
+  anchors.every((anchor) => !anchor.card_id || cards.some((card) => card.id === anchor.card_id))
+).parse(anchorJson);
+
+const monthIndex = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5));
+const censusMonth = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  china_import_usd: z.number().int().nonnegative(),
+  world_import_usd: z.number().int().nonnegative(),
+  china_yoy_pct: z.number().min(-100).nullable(),
+  world_yoy_pct: z.number().min(-100).nullable(),
+}).strict().refine((month) => month.china_import_usd <= month.world_import_usd);
+
+export const census851762 = z.object({
+  metadata: z.object({
+    source: z.string().min(1),
+    source_url: z.url(),
+    api_endpoint: z.url(),
+    commodity: z.literal("851762"),
+    china_code: z.literal("5700"),
+    value_field: z.literal("GEN_VAL_MO"),
+    currency: z.literal("USD"),
+    target_months: z.literal(24),
+    status: z.enum(["official", "api_key_required"]),
+    retrieved_at: z.iso.datetime({ offset: true }).nullable(),
+    method: z.string().min(1),
+    note: z.string(),
+  }).strict(),
+  months: z.array(censusMonth),
+}).strict().refine(({ metadata, months }) => {
+  if (metadata.status === "api_key_required") return metadata.retrieved_at === null && months.length === 0;
+  return metadata.retrieved_at !== null && months.length === metadata.target_months
+    && months.every(({ month }, index) => index === 0 || monthIndex(month) - monthIndex(months[index - 1].month) === 1);
+}).parse(censusJson);

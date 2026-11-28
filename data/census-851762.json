@@ -1,0 +1,17 @@
+{
+  "metadata": {
+    "source": "U.S. Census Bureau International Trade API",
+    "source_url": "https://api.census.gov/data/timeseries/intltrade/imports/hs.html",
+    "api_endpoint": "https://api.census.gov/data/timeseries/intltrade/imports/hs",
+    "commodity": "851762",
+    "china_code": "5700",
+    "value_field": "GEN_VAL_MO",
+    "currency": "USD",
+    "target_months": 24,
+    "status": "api_key_required",
+    "retrieved_at": null,
+    "method": "选择中国与全球均已发布的最新连续 24 个月。使用 GEN_VAL_MO 的当月一般进口海关价值，按同一 HS6 和月份取中国（CTY_CODE=5700）与美国自全球进口合计，使用官方全国合计口径。同比为相对上年同月的百分比变化，额外回溯前 12 个月作基数；零或缺失基数记为 null。",
+    "note": "官方月度查询返回 HTTP 302，跳转至 missing_key.html。当前没有已验证的真实观测值。"
+  },
+  "months": []
+}

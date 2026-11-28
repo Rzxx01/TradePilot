@@ -1,0 +1,97 @@
+"use client";
+
+import { Save } from "lucide-react";
+import { type FormEvent, useState } from "react";
+
+import { Button, Input, Textarea } from "@/components/ui";
+import { addExternalRoute } from "@/lib/local-store";
+import { SupplierEntrySchema } from "@/shared/schema";
+
+import styles from "../workspace-modules.module.css";
+
+const fields = [
+  { name: "pol", label: "起运港 / 机场代码", placeholder: "CNYTN 或 SZX" },
+  { name: "pod", label: "目的港 / 机场代码", placeholder: "USSAV 或 LAX" },
+  { name: "supplier_code", label: "供应商内部代号", placeholder: "美东合作商 A" },
+  { name: "carrier_service", label: "承运人与服务", placeholder: "美东周班 · 经中转港" },
+  { name: "unit_type", label: "箱型 / 计费重档位", placeholder: "40HQ 或 +500kg" },
+  { name: "transit_days", label: "运程（天）", type: "number", min: 1, step: 1 },
+  { name: "etd", label: "预计起运 ETD", type: "date" },
+  { name: "eta", label: "预计抵达 ETA", type: "date" },
+  { name: "cut_off", label: "截单 / 截关日期", type: "date" },
+  { name: "valid_until", label: "运价有效期至", type: "date" },
+  { name: "cost_floor_usd", label: "成本底价 (USD)", type: "number", min: 0.01, step: 0.01 },
+  { name: "guide_quote_usd", label: "指导价 (USD)", type: "number", min: 0.01, step: 0.01 },
+] as const;
+
+type ExternalRouteFormProps = { onCancel: () => void; onSave: () => void };
+
+export function ExternalRouteForm({ onCancel, onSave }: ExternalRouteFormProps) {
+  const [error, setError] = useState("");
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const get = (name: string) => String(data.get(name) ?? "").trim();
+    const parsed = SupplierEntrySchema.safeParse({
+      id: `external-${crypto.randomUUID()}`,
+      transport_mode: get("transport_mode"),
+      pol: get("pol").toUpperCase(),
+      pod: get("pod").toUpperCase(),
+      supplier_code: get("supplier_code"),
+      carrier_service: get("carrier_service"),
+      unit_type: get("unit_type"),
+      transit_days: Number(get("transit_days")),
+      etd: get("etd"),
+      eta: get("eta"),
+      cut_off: get("cut_off"),
+      valid_until: get("valid_until"),
+      cost_floor_usd: Number(get("cost_floor_usd")),
+      guide_quote_usd: Number(get("guide_quote_usd")),
+      resource_tier: "external_partner",
+      advantage_tags: [],
+      remarks: get("remarks"),
+    });
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const field = fields.find((candidate) => candidate.name === issue.path[0]);
+      setError(issue.code === "custom" ? issue.message : `请检查${field?.label ?? "航线信息"}。`);
+      return;
+    }
+    try {
+      addExternalRoute(parsed.data);
+      onSave();
+    } catch {
+      setError("保存未完成，请检查浏览器存储权限。");
+    }
+  }
+
+  return (
+    <form className={styles.routeForm} onSubmit={submit}>
+      <label className={styles.formField}>
+        运输方式
+        <select name="transport_mode" className={styles.select}>
+          <option value="ocean">海运</option>
+          <option value="air">空运</option>
+        </select>
+      </label>
+      <div className={styles.formGrid}>
+        {fields.map(({ name, label, ...inputProps }) => (
+          <label className={styles.formField} key={name}>
+            {label}
+            <Input name={name} required {...inputProps} />
+          </label>
+        ))}
+      </div>
+      <label className={styles.formField}>
+        附加费备注
+        <Textarea name="remarks" rows={2} placeholder="如美国目的港费用、舱位确认条件" />
+      </label>
+      {error && <p className={styles.formError} role="alert">{error}</p>}
+      <div className={styles.formActions}>
+        <Button type="button" variant="secondary" onClick={onCancel}>取消</Button>
+        <Button type="submit"><Save size={16} aria-hidden="true" /> 保存航线</Button>
+      </div>
+    </form>
+  );
+}

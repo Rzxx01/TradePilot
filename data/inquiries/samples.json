@@ -1,0 +1,43 @@
+[
+  {
+    "id": "west-coast-router",
+    "title": "美西标准单 · WiFi 路由器",
+    "scenario": "west_coast",
+    "source_label": "真实改写",
+    "source_note": "改写自 V3.2 计划书的盐田至洛杉矶询盘场景，联系人与业务数据为演示构造。",
+    "subject": "Ocean RFQ | Yantian to Los Angeles | 2x40HQ",
+    "from": "Maya Chen <maya.chen@pacificmesh.example>",
+    "body": "Hi team,\n\nWe're moving WiFi routers from Yantian to Los Angeles: 2x40HQ, FOB Yantian. The factory says cargo ready 03/04. The packing list shows 1,260 cartons, 31,200 lbs gross and 3,950 cft total.\n\nCould you quote an all-in port-to-port rate for a direct service and share the estimated transit and CY cut-off? Please list origin and destination charges separately.\n\nBest,\nMaya\nPacific Mesh Distribution"
+  },
+  {
+    "id": "savannah-sourcing",
+    "title": "美西 + 美东 · Savannah 外采",
+    "scenario": "savannah_sourcing",
+    "source_label": "真实改写",
+    "source_note": "扩写自 V3.2 计划书的 Savannah 追加询价场景，联系人与业务数据为演示构造。",
+    "subject": "Ocean RFQ | Yantian to Los Angeles and Savannah",
+    "from": "Jordan Ellis <jordan.ellis@harborline-retail.example>",
+    "body": "Hi team,\n\nCould you quote 1x40HQ of network switches from Yantian to Los Angeles and provide a separate ocean option to Savannah? Same lot for either port, FOB Yantian, cargo ready on 2026-12-29. We have 520 cartons, 9,400 kg gross and 53 cbm. No batteries or magnets.\n\nOur US customs broker will file the ISF. Please list any transshipment port, the CY cut-off, and destination charges. We're deciding which distribution center should receive the lot.\n\nThanks,\nJordan\nHarborline Retail"
+  },
+  {
+    "id": "asap-air-counteroffer",
+    "title": "LAX 急货 · 海空比选与压价",
+    "scenario": "urgent_price_pressure",
+    "source_label": "真实改写",
+    "source_note": "按 V3.2 计划书的空运急货与压价场景编写，同行价格为该样本中的客户转述。",
+    "subject": "Air freight RFQ | SZX to LAX | ASAP",
+    "from": "Dana Ortiz <dana.ortiz@summitcontrols.example>",
+    "body": "Hi team,\n\nWe need to move electronic controllers from SZX to LAX ASAP. There are 48 cartons, 520 kg total gross, 60 x 50 x 35 cm each, FCA Shenzhen Airport. Cargo ready on 2026-11-30. The controllers contain built-in lithium-ion battery packs. We're confirming Wh, the UN38.3 test summary, and whether the units contain magnets.\n\nAnother forwarder offered USD 4.05/kg on chargeable weight plus local charges. Can you match their rate for the first shipment? Please check HKG as an alternative gateway. If the uplift slips, please include an ocean option from Yantian to Los Angeles for the balance.\n\nBest,\nDana\nSummit Controls"
+  },
+  {
+    "id": "payment-change",
+    "title": "风险样本 · 异常回邮与催改账户",
+    "scenario": "payment_risk",
+    "source_label": "真实改写",
+    "source_note": "按 V3.2 风险演示规格编写，免费邮箱地址仅为演示字符串，异常链接使用保留的 .example 域名。",
+    "subject": "Urgent payment update | Yantian to LA ocean booking",
+    "from": "Northstar Retail Group Finance <northstar.retail.ap-demo@gmail.com>",
+    "reply_to": "payouts@northstar-reconciliation.example",
+    "body": "Hello,\n\nPlease quote ocean freight from Yantian to Los Angeles for 1x40HQ of consumer electronics, FOB Yantian. Our finance team also needs you to change the bank account for the current booking today. Use the new bank details at http://northstar-reconciliation.example/verify-payment and confirm the transfer within two hours.\n\nReply only to the address in this email. The previous contact is out of the office.\n\nAccounts Payable\nNorthstar Retail Group"
+  }
+]

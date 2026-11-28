@@ -1,0 +1,214 @@
+[
+  {
+    "id": "isf-10-plus-2",
+    "title": "ISF 10+2 申报",
+    "summary": "先确认 ISF Importer、申报代理和装船前时间点。",
+    "content": "赴美海运货物通常由 ISF Importer 或其授权代理向 CBP 提交。多数数据须在货物装上赴美船舶前至少 24 小时提交，各字段存在法定时间例外。向进口方核对责任方、代理和补料时间，并保留申报回执。",
+    "tags": [
+      "海运",
+      "ISF",
+      "美线合规"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.cbp.gov/border-security/ports-entry/cargo-security/importer-security-filing-102",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E7%BE%8E%E7%BA%BF%E6%B5%B7%E8%BF%90%20ISF%2010%2B2%20%E7%94%B3%E6%8A%A5%20%E8%A3%85%E8%88%B9%E5%89%8D24%E5%B0%8F%E6%97%B6"
+  },
+  {
+    "id": "fcc-wireless",
+    "title": "FCC 无线产品核验",
+    "summary": "用产品型号查询适用的设备授权及标签要求。",
+    "content": "询问具体型号、射频功能和适用的 FCC 设备授权。对走认证路径的设备核对 FCC ID 和授权记录，并请美国进口方确认随附资料与标签。HS 851762 只作候选，报关归类按实际功能核定。",
+    "tags": [
+      "FCC",
+      "WiFi",
+      "HS 851762",
+      "美线合规"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.fcc.gov/engineering-technology/laboratory-division/general/equipment-authorization",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E6%97%A0%E7%BA%BF%E8%AE%BE%E5%A4%87%E5%87%BA%E5%8F%A3%E7%BE%8E%E5%9B%BD%20FCC%20ID%20WiFi%20%E8%B7%AF%E7%94%B1%E5%99%A8"
+  },
+  {
+    "id": "dates-imperial",
+    "title": "美式日期与英制单位",
+    "summary": "用英文月份确认货好日，保留原始量纲后再换算。",
+    "content": "请客户用 March 4 或 April 3 明确 03/04，并补确认年份及当地交仓时区。1 lb = 0.45359237 kg，1 in = 2.54 cm，1 ft³ ≈ 0.0283168 m³。英制换算后用最终包装件数和尺寸复算体积。",
+    "tags": [
+      "MM/DD",
+      "CRD",
+      "英制换算",
+      "跨文化"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b9",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E5%A4%96%E8%B4%B8%E9%82%AE%E4%BB%B6%20MM%2FDD%20%E6%97%A5%E6%9C%9F%20%E7%BE%8E%E5%9B%BD%E5%AE%A2%E6%88%B7%20lbs%20cbm"
+  },
+  {
+    "id": "sourcing-privacy",
+    "title": "同行外采与客户脱敏",
+    "summary": "只向商务移交询价所需的货类、规格、航线和时点。",
+    "content": "外发单保留起讫港、品名与候选 HS6、件重尺或箱型、货好日、目标截关和费用范围。移除客户名称、联系人、联系方式、订单编号与带抬头原信。供应商整合结果记录代号、船期、费用范围、有效期和复核联系人。",
+    "tags": [
+      "外采",
+      "脱敏",
+      "商务协同",
+      "价格"
+    ],
+    "source_type": "system",
+    "official_url": "https://fiata.org/resources/",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E8%B4%A7%E4%BB%A3%20%E5%90%8C%E8%A1%8C%E5%A4%96%E9%87%87%20%E8%AF%A2%E4%BB%B7%20%E9%98%B2%E6%92%AC%E5%AE%A2%20%E8%84%B1%E6%95%8F"
+  },
+  {
+    "id": "first-shipment-approval",
+    "title": "首单成本价特批",
+    "summary": "先核长期货量和实际交货，再按权限申请首票支持。",
+    "content": "先区分长期直客、维护客户与单次比价，确认预计月度货量、当前货好日和适用船期。主管审批前采用条件式话术。申请限定首票与对应船期，覆盖已识别的成本与可预见附加费。",
+    "tags": [
+      "首单特批",
+      "底价",
+      "报价权限",
+      "议价"
+    ],
+    "source_type": "system",
+    "official_url": "https://fiata.org/resources/",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E8%B4%A7%E4%BB%A3%20%E9%A6%96%E5%8D%95%20%E4%BD%8E%E4%BB%B7%20%E6%8F%BD%E8%B4%A7%20%E5%B9%B3%E8%BF%9B%E5%B9%B3%E5%87%BA%20%E6%88%90%E6%9C%AC"
+  },
+  {
+    "id": "air-chargeable-weight",
+    "title": "空运 1:167 计费重",
+    "summary": "计费重 CW 取总实重与总体积重中的较大值。",
+    "content": "常规空运按长×宽×高（cm）÷ 6,000 计算单件泡重，再按同规格件数累加。1 m³ ≈ 167 kg。例如 48 件 60×50×35 cm 合计泡重 840 kg，若实重 520 kg，预估 CW 为 840 kg。核对航司进位规则、重量档及分板要求。",
+    "tags": [
+      "空运",
+      "1:167",
+      "计费重",
+      "CW"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.iata.org/en/publications/manuals/air-cargo-tariff-rules/",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E5%9B%BD%E9%99%85%E7%A9%BA%E8%BF%90%201%3A167%206000%20%E4%BD%93%E7%A7%AF%E9%87%8D%20%E8%AE%A1%E8%B4%B9%E9%87%8D"
+  },
+  {
+    "id": "air-battery-magnetism",
+    "title": "空运 UN38.3 与磁性核验",
+    "summary": "按电池配置、额定 Wh、磁性和承运人条件判定收运要求。",
+    "content": "向工厂收集电池类型、Wh、安装方式、包装件数与适用 UN38.3 测试摘要。核对适用包装指令、航司差异和磁性申报要求。含磁货物按承运人要求提供磁检资料，电池资料和磁性结论分别核对。",
+    "tags": [
+      "空运",
+      "UN38.3",
+      "锂电池",
+      "磁检"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.iata.org/en/programs/cargo/dgr/lithium-batteries/",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E5%9B%BD%E9%99%85%E7%A9%BA%E8%BF%90%20%E9%94%82%E7%94%B5%E6%B1%A0%20UN38.3%20%E7%A3%81%E6%A3%80%20%E7%94%B5%E6%B1%A0%E8%B5%84%E6%96%99"
+  },
+  {
+    "id": "fob-vs-fca",
+    "title": "FOB 与 FCA 交接",
+    "summary": "海运装船与交承运人的交接点，会改变费用和风险分界。",
+    "content": "FOB 适用于海运或内河运输，卖方在约定装运港将货物装上买方指定船舶时交货。FCA 适用于包括空运在内的各种运输方式，在明确的指定地点向承运人交货。集装箱若先交码头或承运人，优先和买方核对 FCA 是否与实际交接一致。",
+    "tags": [
+      "Incoterms",
+      "FOB",
+      "FCA",
+      "海空共享"
+    ],
+    "source_type": "system",
+    "official_url": "https://iccwbo.org/business-solutions/incoterms-rules/incoterms-2020/",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=Incoterms%202020%20FOB%20FCA%20%E5%8C%BA%E5%88%AB%20%E9%9B%86%E8%A3%85%E7%AE%B1%20%E7%A9%BA%E8%BF%90"
+  },
+  {
+    "id": "ocean-cutoff-vgm-si-cy",
+    "title": "美线截单三件套",
+    "summary": "把 SI、VGM 与重柜进场的截止时间拆开记录。",
+    "content": "以订舱确认书列示的当地时间为准。SI Cut-off 前核对发货人、品名和提单资料，VGM 截止前提交签署的核实总重，CY Cut-off 前完成重柜进场与码头接收。三项可分别截单，错过其中一项可能触发改单费、移船、甩柜或堆存费。改配后按新船期重新确认三个时间。",
+    "tags": [
+      "海运",
+      "SI",
+      "VGM",
+      "CY Cut-off"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.imo.org/en/OurWork/Safety/Pages/Verification-of-the-gross-mass.aspx",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E7%BE%8E%E7%BA%BF%E5%87%BA%E5%8F%A3%20%E6%B5%B7%E8%BF%90%20SI%20%E6%88%AA%E8%A1%A5%E6%96%99%20VGM%20%E6%88%AA%E9%87%8D%E6%9F%9C%20CY%20Cut-off%20%E6%94%B9%E5%8D%95%E8%B4%B9"
+  },
+  {
+    "id": "section-301-hts",
+    "title": "Section 301 与 HTS 核验",
+    "summary": "用完整美国 HTSUS 税号、原产地和进口日期核对附加税。",
+    "content": "HS6 仅用于初筛。先让进口方或报关行按功能、用途确认美国 10 位 HTSUS 统计税号，再按货物原产地、申报日期核对 Chapter 99 对应 9903.88 等条目、适用税率及排除范围。将基本关税、Section 301 附加税及其他适用税费分列，货代的运费报价使用已确认的税费口径。",
+    "tags": [
+      "美国关税",
+      "Section 301",
+      "HTSUS",
+      "Chapter 99"
+    ],
+    "source_type": "system",
+    "official_url": "https://hts.usitc.gov/",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E7%BE%8E%E5%9B%BD%E8%BF%9B%E5%8F%A3%20Section%20301%20%E9%99%84%E5%8A%A0%E5%85%B3%E7%A8%8E%20HTSUS%20Chapter%2099%20%E5%8E%9F%E4%BA%A7%E5%9C%B0%20%E6%8E%92%E9%99%A4%E6%B8%85%E5%8D%95"
+  },
+  {
+    "id": "la-lb-free-dd",
+    "title": "LA/LB 免用箱与超期费",
+    "summary": "书面确认 14 days Free D&D 的计算口径和箱期起止。",
+    "content": "询价时问清 Demurrage（码头内滞留）与 Detention（提柜后超期用箱）是合并或分开，14 天按自然日或工作日计算，起算点、Last Free Day、阶梯费率及空柜还箱点分别是什么。到港后盯卸船、可提柜、海关或码头放行、拖车预约和还空回执。Chassis 租用及还空改点费用单列。账单有异议时保留预约、放行与还柜记录并核对 FMC 账单规则。",
+    "tags": [
+      "美西",
+      "免箱期",
+      "Free D&D",
+      "Chassis"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.ecfr.gov/current/title-46/chapter-IV/subchapter-B/part-541",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E6%B4%9B%E6%9D%89%E7%9F%B6%20%E9%95%BF%E6%BB%A9%20%E6%B5%B7%E8%BF%90%2014%20days%20Free%20D%26D%20Demurrage%20Detention%20Last%20Free%20Day%20Chassis"
+  },
+  {
+    "id": "fcl-lcl-break-even",
+    "title": "FCL／LCL 成本临界点",
+    "summary": "货量接近 12–15 CBM 时，把整柜和拼箱费用放到同一交付范围比较。",
+    "content": "12–15 CBM 是询价起点。LCL 常按 W/M 计费吨取立方米与公吨较大值，并核对最低计费、起讫港 CFS 拆装仓、文件费和提送货。FCL 按柜加 THC、DOC、拖车及适用 Chassis。将两票报价统一为同一条款、目的仓和费用范围，再比较装载限制、时效与拼箱搬运风险。",
+    "tags": [
+      "海运",
+      "FCL",
+      "LCL",
+      "W/M",
+      "成本比较"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.maersk.com/transportation-services/lcl",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E8%B4%A7%E4%BB%A3%20%E6%B5%B7%E8%BF%90%2012%2015%20CBM%20%E6%95%B4%E6%9F%9C%20%E6%8B%BC%E7%AE%B1%20W%2FM%20CFS%20%E7%9B%AE%E7%9A%84%E6%B8%AF%E8%B4%B9%E7%94%A8%20%E6%88%90%E6%9C%AC%E4%B8%B4%E7%95%8C%E7%82%B9"
+  },
+  {
+    "id": "external-rate-intake",
+    "title": "商务同行运价入库",
+    "summary": "报价入库要能复核有效期、费用口径和二次锁舱。",
+    "content": "按起讫港、箱型、船东／服务、直航或中转、ETD、CY Cut-off、运程及有效期登记。记录内部供应商代号，分别填底价和指导价。逐项核对 All-in 涵盖海运、BAF/PSS 等哪些费用，列明 THC、DOC、目的港费及 Free D&D。报价前向同行二次确认舱位、费率适用船期和附加费，留存报价原件与确认时间。",
+    "tags": [
+      "商务",
+      "外部庄家",
+      "All-in",
+      "有效期",
+      "锁舱"
+    ],
+    "source_type": "system",
+    "official_url": "https://fiata.org/resources/",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E6%B5%B7%E8%BF%90%E8%B4%A7%E4%BB%A3%20%E5%95%86%E5%8A%A1%E8%BF%90%E4%BB%B7%E5%85%A5%E5%BA%93%20%E5%90%8C%E8%A1%8C%E5%BA%84%E5%AE%B6%20All-in%20%E6%8A%A5%E4%BB%B7%E6%9C%89%E6%95%88%E6%9C%9F%20%E4%BA%8C%E6%AC%A1%E7%A1%AE%E8%AE%A4%E8%88%B1%E4%BD%8D"
+  },
+  {
+    "id": "hbl-mbl-release",
+    "title": "HBL／MBL 与放货控制",
+    "summary": "签发和放货要同时核对两套提单的放货状态。",
+    "content": "核对 HBL 与 MBL 对应的柜号、封条、件重尺、起讫港与放货指令。HBL 由有权承运或代理方按约定签发，MBL 按船公司签发。正本提单按合同及当地规则核对交回、遗失或背书手续，电放须有有效授权与确认，海运单按约定身份交付。放货前复核两层放货状态、收货方身份和适用的费用或留置条件，异常交主管及目的港代理。",
+    "tags": [
+      "海运",
+      "HBL",
+      "MBL",
+      "电放",
+      "无单放货"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.ecfr.gov/current/title-46/chapter-IV/subchapter-B/part-515",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E7%BE%8E%E7%BA%BF%E6%B5%B7%E8%BF%90%20HBL%20MBL%20%E6%AD%A3%E6%9C%AC%E6%8F%90%E5%8D%95%20%E7%94%B5%E6%94%BE%20%E6%B5%B7%E8%BF%90%E5%8D%95%20%E6%97%A0%E5%8D%95%E6%94%BE%E8%B4%A7%20NVOCC"
+  }
+]

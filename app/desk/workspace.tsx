@@ -1,0 +1,263 @@
+"use client";
+
+import Link from "next/link";
+import { ArrowRight, BookOpen, ExternalLink, FileSearch, Inbox, Plane, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
+import { useState } from "react";
+import { Badge, Button, Card, Textarea } from "@/components/ui";
+import { getActiveExternalRoutes, useLocalAssets } from "@/lib/local-store";
+import { reportMode, type RunMode } from "@/lib/run-mode";
+import type { InquiryAnalysis, InquirySample, KnowledgeCard, RiskCheck, RouteProduct, ZhihuRef } from "@/shared/schema";
+import styles from "./workspace.module.css";
+
+const fieldNames = {
+  transport_mode: "运输方式", pol: "起运港／机场", pod: "目的港／机场", customer: "发件人", commodity: "品名",
+  hs6_candidates: "HS6 候选", pieces: "件数", gross_weight: "总毛重", dimensions: "单件尺寸",
+  volume: "总体积", container: "箱型与箱量", chargeable_weight_kg: "计费重 CW", cargo_ready_date: "货好日",
+  incoterm: "贸易条款", urgency: "时效诉求", isf_filer: "ISF 申报方", special_cargo: "特殊货属性",
+  additional_requirements: "附加要求",
+} satisfies Record<Exclude<keyof InquiryAnalysis, "missing_fields" | "warnings">, string>;
+
+const warningNames = {
+  ambiguous_date: "MM/DD 日期歧义", imperial_units: "英制单位", fcc: "FCC 无线核验",
+  air_chargeable_weight: "空运计费重 1:167", battery_magnetism: "UN38.3 与磁检", isf: "ISF 10+2",
+};
+const riskNames = {
+  free_mail_impersonation: "免费邮箱身份核验", reply_to_mismatch: "Reply-To 域名不同",
+  suspicious_link: "可疑外链", payment_change_pressure: "收款账户变更",
+};
+const todayInChina = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
+type AnalysisResult = { mode: RunMode; analysis: InquiryAnalysis; risk: RiskCheck };
+
+function emailText(sample?: InquirySample) {
+  return sample ? [
+    `From: ${sample.from}`, sample.reply_to ? `Reply-To: ${sample.reply_to}` : null,
+    `Subject: ${sample.subject}`, "", sample.body,
+  ].filter((line) => line !== null).join("\n") : "";
+}
+
+function displayValue(value: NonNullable<InquiryAnalysis[keyof typeof fieldNames]>["value"], key: keyof typeof fieldNames) {
+  if (Array.isArray(value)) return value.join(" / ");
+  if (typeof value === "number") return key === "chargeable_weight_kg" ? `${value} kg` : String(value);
+  if (typeof value === "string") return value === "air" ? "空运" : value === "ocean" ? "海运" : value;
+  if ("quantity" in value) return `${value.quantity} × ${value.unit_type}`;
+  if ("amount" in value) return `${value.amount.toLocaleString("en-US")} ${value.unit}`;
+  return `${value.length} × ${value.width} × ${value.height} ${value.unit}`;
+}
+
+function eligibleRoutes(routes: RouteProduct[], analysis: InquiryAnalysis, destination: string) {
+  const today = todayInChina.format(new Date());
+  const date = analysis.cargo_ready_date?.value;
+  const ready = date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date > today ? date : today;
+  const mode = analysis.transport_mode?.value;
+  const requiredUnit = analysis.container?.value.unit_type;
+  const weight = analysis.chargeable_weight_kg?.value;
+  return routes.filter((route) => {
+    if (route.transport_mode !== mode || route.pol !== analysis.pol?.value || route.pod !== destination
+      || route.valid_until < today || route.cut_off < ready) return false;
+    if (mode === "ocean") return !requiredUnit || requiredUnit === route.unit_type;
+    const threshold = route.unit_type.match(/^\+(\d+)kg$/i)?.[1];
+    return !threshold || (weight !== undefined && weight >= Number(threshold));
+  }).sort((a, b) => {
+    const rank = { own_advantage: 0, external_partner: 1, standard_high_cost: 2 };
+    return rank[a.resource_tier] - rank[b.resource_tier] || a.transit_days - b.transit_days;
+  });
+}
+
+function RouteLine({ product }: { product: RouteProduct }) {
+  const air = product.transport_mode === "air";
+  const Icon = air ? Plane : Ship;
+  const external = product.resource_tier === "external_partner";
+  return (
+    <li className={styles.route}>
+      <strong><Icon size={15} aria-hidden="true" />{product.pol}<ArrowRight size={12} aria-hidden="true" />{product.pod}</strong>
+      <Badge tone={external ? "accent" : "neutral"}>{external ? "商务新录入" : "示例产品"}</Badge>
+      <p>{product.carrier_service}</p>
+      <small>{product.transit_days} 天 · {product.unit_type} · ETD {product.etd.slice(5)}</small>
+    </li>
+  );
+}
+
+export function DeskWorkspace({ inquiries, products, cards }: {
+  inquiries: InquirySample[];
+  products: RouteProduct[];
+  cards: KnowledgeCard[];
+}) {
+  const [sampleId, setSampleId] = useState(inquiries[0]?.id ?? "");
+  const [text, setText] = useState(emailText(inquiries[0]));
+  const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [error, setError] = useState("");
+  const [refs, setRefs] = useState<ZhihuRef[]>([]);
+  const [lookingUp, setLookingUp] = useState("");
+  const [lookupError, setLookupError] = useState("");
+  const { externalRoutes } = useLocalAssets();
+  const sample = inquiries.find((item) => item.id === sampleId);
+  const allRoutes = [...products, ...getActiveExternalRoutes(externalRoutes)];
+  const analysis = result?.analysis;
+  const destinations = analysis?.pod?.value ?? [];
+  const pricePressure = /(?:another|competing|other) (?:forwarder|broker)|match (?:their|the) rate|beat (?:their|the)/i.test(text);
+  const oceanBackup = analysis?.transport_mode?.value === "air" && /\bocean option\b/i.test(text)
+    ? products.filter((route) => route.transport_mode === "ocean" && route.pod === "USLAX"
+      && route.resource_tier === "own_advantage" && route.valid_until >= todayInChina.format(new Date())).slice(0, 2) : [];
+  const alternateAir = analysis?.transport_mode?.value === "air" && /\bHKG as an alternative\b/i.test(text)
+    ? eligibleRoutes(allRoutes, { ...analysis, pol: { value: "HKG", evidence_text: "HKG" } }, "LAX") : [];
+
+  function changeText(next: string, id = "") {
+    setSampleId(id);
+    setText(next);
+    setResult(null);
+    setError("");
+    setRefs([]);
+    setLookupError("");
+  }
+
+  async function analyze(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAnalyzing(true);
+    setError("");
+    try {
+      const response = await fetch("/api/analyze", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+      });
+      if (!response.ok) throw new Error();
+      const data: AnalysisResult = await response.json();
+      reportMode("llm", data.mode);
+      setResult(data);
+    } catch {
+      setError("解析未完成，请重试。");
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  async function lookup(anchor: string) {
+    setLookingUp(anchor);
+    setLookupError("");
+    setRefs([]);
+    try {
+      const response = await fetch("/api/zhihu", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ anchor }),
+      });
+      if (!response.ok) throw new Error();
+      const data: { mode: RunMode; refs: ZhihuRef[] } = await response.json();
+      reportMode("zhihu", data.mode);
+      setRefs(data.refs);
+    } catch {
+      setLookupError("检索未完成，请重试。");
+    } finally {
+      setLookingUp("");
+    }
+  }
+
+  return (
+    <div className={styles.grid}>
+      <Card>
+        <div className="panel-heading"><h2><Inbox size={17} />询盘原文</h2><Badge tone={sample ? "accent" : "info"} title={sample?.source_note}>{sample?.source_label ?? "实时输入"}</Badge></div>
+        <form className={styles.editor} onSubmit={analyze}>
+          <label className={styles.samplePicker}>
+            <span>测试询盘</span>
+            <select value={sampleId} disabled={analyzing || !!lookingUp}
+              onChange={(event) => { const id = event.target.value; changeText(emailText(inquiries.find((item) => item.id === id)), id); }}>
+              <option value="">手动输入</option>
+              {inquiries.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            </select>
+          </label>
+          <label htmlFor="inquiry-text">英文邮件</label>
+          <Textarea id="inquiry-text" lang="en" rows={18} maxLength={20_000} value={text}
+            placeholder="Paste an inquiry email…" onChange={(event) => changeText(event.target.value)}
+            disabled={analyzing || !!lookingUp} spellCheck={false} className={styles.email} />
+          {error && <p className="error-text" role="alert">{error}</p>}
+          <Button type="submit" disabled={!text.trim() || analyzing || !!lookingUp}><ScanLine size={16} />{analyzing ? "解析中…" : "解析询盘"}</Button>
+        </form>
+      </Card>
+
+      <div className={styles.stack}>
+        <Card>
+          <div className="panel-heading"><h2><FileSearch size={17} />字段与证据</h2>{analysis && <Badge tone={analysis.missing_fields.length ? "warning" : "accent"}>{analysis.missing_fields.length ? `${analysis.missing_fields.length} 项待核` : "字段齐全"}</Badge>}</div>
+          {!analysis ? (
+            <div className={styles.empty}>
+              <FileSearch size={22} aria-hidden="true" />
+              <p>{analyzing ? "正在核对询盘字段…" : "等待解析"}</p>
+              <span>起讫地 · 品名 · 件重尺 · 货好日 · 贸易条款</span>
+            </div>
+          ) : (
+            <>
+              <dl className={styles.fields}>
+                {(Object.keys(fieldNames) as (keyof typeof fieldNames)[]).map((key) => {
+                  const field = analysis[key];
+                  if (!field) return null;
+                  return <div key={key}><dt>{fieldNames[key]}</dt><dd>
+                    <details><summary>{displayValue(field.value, key)}</summary><mark lang="en">{field.evidence_text}</mark></details>
+                  </dd></div>;
+                })}
+              </dl>
+              {analysis.missing_fields.length > 0 && <section className={styles.part}>
+                <h3>待确认字段</h3><div className={styles.badgeRow}>
+                  {analysis.missing_fields.map((field) => <Badge key={field}>{field}</Badge>)}
+                </div>
+              </section>}
+            </>
+          )}
+        </Card>
+        <Card>
+          <div className="panel-heading"><h2><ShieldCheck size={17} />歧义与风险</h2>{result && <Badge tone={result.risk.level === "high" ? "danger" : result.risk.level === "medium" ? "warning" : "accent"}>{{ high: "高风险", medium: "待人工核验", low: "低风险" }[result.risk.level]}</Badge>}</div>
+          <div className="section-body">
+            {!result && <p className="muted">日期、单位、合规与邮件线索</p>}
+            {result && !result.risk.findings.length && !result.analysis.warnings.length && <p className="muted">暂无命中项。</p>}
+            {result?.risk.findings.map((item) => <article className={styles.finding} key={item.code}>
+              <h3>{riskNames[item.code]}</h3><p>{item.verification_action}</p><mark lang="en">{item.evidence_text}</mark>
+            </article>)}
+            {analysis?.warnings.map((item) => <article className={styles.finding} key={item.code}>
+              <h3>{warningNames[item.code]}</h3><p>{item.message}</p>
+              {item.evidence_text && <mark lang="en">{item.evidence_text}</mark>}
+              <button type="button" className="inline-action" onClick={() => lookup(warningNames[item.code])} disabled={!!lookingUp}>
+                <BookOpen size={13} />查相关经验
+              </button>
+            </article>)}
+          </div>
+        </Card>
+      </div>
+
+      <div className={styles.stack}>
+        <Card>
+          <div className="panel-heading"><h2><Ship size={17} />航线资源</h2><Link href="/hub" className="inline-action">查看资源库 <ArrowRight size={13} /></Link></div>
+          {!analysis && <ul className={styles.routeList}>{products.slice(0, 2).map((product) => <RouteLine key={product.id} product={product} />)}</ul>}
+          {analysis && !destinations.length && <p className="section-body muted">确认起讫地后可查询航线。</p>}
+          {analysis && destinations.map((destination) => {
+            const candidates = eligibleRoutes(allRoutes, analysis, destination);
+            const tier = candidates[0]?.resource_tier;
+            const mode = !candidates.length ? "外部供应商整合模式"
+              : pricePressure || tier === "standard_high_cost" ? "成本价维护评估与特批模式"
+              : tier === "external_partner" ? "外部合作资源命中模式" : "优势直配模式";
+            return <section className={styles.lane} key={destination}>
+              <div className={styles.laneTitle}><h3>{destination}</h3><Badge tone={candidates.length && !pricePressure ? "accent" : "warning"}>{mode}</Badge></div>
+              {candidates.length ? <ul className={styles.routeList}>{candidates.map((product) => <RouteLine key={product.id} product={product} />)}</ul>
+                : <p className="section-body muted">{analysis.pol ? "暂无有效覆盖，请向商务确认船期或航班、费用与有效期。" : "请先核对起运地。"}</p>}
+              {candidates.length > 0 && (pricePressure || tier === "standard_high_cost") && <p className={styles.guard}>首票支持须经主管批准。先核实货好日、同行报价范围及后续货量。</p>}
+            </section>;
+          })}
+          {alternateAir.length > 0 && <section className={styles.lane}><h3 className={styles.laneTitle}>HKG 备选</h3><ul className={styles.routeList}>{alternateAir.map((product) => <RouteLine key={product.id} product={product} />)}</ul></section>}
+          {oceanBackup.length > 0 && <section className={styles.lane}><h3 className={styles.laneTitle}>海运备选 · 待核箱型</h3><ul className={styles.routeList}>{oceanBackup.map((product) => <RouteLine key={product.id} product={product} />)}</ul></section>}
+        </Card>
+        <Card>
+          <div className="panel-heading"><h2><BookOpen size={17} />前辈怎么说</h2></div>
+          <div className={styles.knowledge}>
+            <div className={styles.anchorList}>
+              {cards.slice(0, 3).map((card) => <Button key={card.id} variant="secondary" size="sm"
+                disabled={!!lookingUp} onClick={() => lookup(card.title)}>{card.title}</Button>)}
+            </div>
+            {lookingUp && <p className="muted" role="status">正在检索 {lookingUp}…</p>}
+            {lookupError && <p className="error-text" role="alert">{lookupError}</p>}
+            {refs.map((ref) => <article className={styles.reference} key={ref.url}>
+              <div><strong>{ref.author}</strong>{ref.source_type === "zhihu" && <Badge tone="info">源自知乎经验</Badge>}</div>
+              <p>{ref.summary}</p><blockquote lang="en"><Send size={12} aria-hidden="true" />{ref.adoptable_snippet}</blockquote>
+              <a className="inline-action" href={ref.url} target="_blank" rel="noreferrer">
+                {ref.source_type === "local_playbook" ? "知乎搜索" : "查看原帖"} <ExternalLink size={12} />
+              </a>
+            </article>)}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,159 @@
+[
+  {
+    "transport_mode": "ocean",
+    "pol": "CNYTN",
+    "unit_type": "40HQ",
+    "supplier_code": null,
+    "id": "yntn-lax-express",
+    "pod": "USLAX",
+    "carrier_service": "自有约号 · 美西直航快船",
+    "etd": "2027-01-02",
+    "eta": "2027-01-15",
+    "transit_days": 13,
+    "cut_off": "2026-12-31",
+    "resource_tier": "own_advantage",
+    "cost_floor_usd": 2420,
+    "guide_quote_usd": 2650,
+    "advantage_tags": [
+      "13 天港到港",
+      "直航快船",
+      "合约舱位",
+      "目的港合并免 D&D 14 天"
+    ],
+    "valid_until": "2026-12-31",
+    "remarks": "USD／40HQ，港到港海运费含示例燃油附加费。SI Cut-off 12/30 17:00，CY Cut-off 12/31 18:00，均为盐田当地时间。目的港 14 days Free D&D 为合并免堆免箱期，起算点按订舱确认。当地 THC、DOC 及美西 Chassis 分项列报。subject to space & rate confirmation"
+  },
+  {
+    "transport_mode": "ocean",
+    "pol": "CNYTN",
+    "unit_type": "40HQ",
+    "supplier_code": null,
+    "id": "yntn-lax-standard",
+    "pod": "USLAX",
+    "carrier_service": "自有约号 · 美西直航普船",
+    "etd": "2027-01-03",
+    "eta": "2027-01-20",
+    "transit_days": 17,
+    "cut_off": "2026-12-31",
+    "resource_tier": "own_advantage",
+    "cost_floor_usd": 1950,
+    "guide_quote_usd": 2150,
+    "advantage_tags": [
+      "直航普船",
+      "合约舱位",
+      "洛杉矶卸船"
+    ],
+    "valid_until": "2026-12-31",
+    "remarks": "USD／40HQ，港到港海运费含示例燃油附加费。SI Cut-off 12/31 12:00，CY Cut-off 12/31 18:00，均为盐田当地时间。THC、DOC 及美西 Chassis 另列，目的港免堆免箱天数随订舱确认。subject to space & rate confirmation"
+  },
+  {
+    "transport_mode": "ocean",
+    "pol": "CNYTN",
+    "unit_type": "40HQ",
+    "supplier_code": null,
+    "id": "yntn-lgb-alternate",
+    "pod": "USLGB",
+    "carrier_service": "自有约号 · 长滩直航替代",
+    "etd": "2027-01-03",
+    "eta": "2027-01-20",
+    "transit_days": 17,
+    "cut_off": "2026-12-31",
+    "resource_tier": "own_advantage",
+    "cost_floor_usd": 1800,
+    "guide_quote_usd": 1980,
+    "advantage_tags": [
+      "长滩替代港",
+      "较 LA 普船少 USD 170／40HQ"
+    ],
+    "valid_until": "2026-12-31",
+    "remarks": "USD／40HQ，差额按港到港示例海运费比较。SI Cut-off 12/31 12:00，CY Cut-off 12/31 18:00，均为盐田当地时间。请收货人确认长滩卸船，并重算 THC、DOC、美西 Chassis 与末端拖车费。subject to space & rate confirmation"
+  },
+  {
+    "transport_mode": "ocean",
+    "pol": "CNYTN",
+    "unit_type": "40HQ",
+    "supplier_code": null,
+    "id": "yntn-lax-spot",
+    "pod": "USLAX",
+    "carrier_service": "常规船代 · 美西现货",
+    "etd": "2027-01-02",
+    "eta": "2027-01-20",
+    "transit_days": 18,
+    "cut_off": "2026-12-31",
+    "resource_tier": "standard_high_cost",
+    "cost_floor_usd": 2570,
+    "guide_quote_usd": 2780,
+    "advantage_tags": [
+      "可询周班"
+    ],
+    "valid_until": "2026-12-31",
+    "remarks": "USD／40HQ，港到港现货海运费。SI Cut-off 12/30 17:00，CY Cut-off 12/31 18:00，均为盐田当地时间。另核旺季附加费、THC、DOC、美西 Chassis 及目的港免期。subject to space & rate confirmation"
+  },
+  {
+    "transport_mode": "ocean",
+    "pol": "CNYTN",
+    "unit_type": "40HQ",
+    "supplier_code": null,
+    "id": "yntn-nyc-spot",
+    "pod": "USNYC",
+    "carrier_service": "常规船代 · 美东全水路",
+    "etd": "2027-01-03",
+    "eta": "2027-02-05",
+    "transit_days": 33,
+    "cut_off": "2026-12-31",
+    "resource_tier": "standard_high_cost",
+    "cost_floor_usd": 3480,
+    "guide_quote_usd": 3790,
+    "advantage_tags": [
+      "经巴拿马运河",
+      "纽约港卸船"
+    ],
+    "valid_until": "2026-12-31",
+    "remarks": "USD／40HQ，经巴拿马运河至纽约港区的港到港现货海运费。SI Cut-off 12/31 12:00，CY Cut-off 12/31 18:00，均为盐田当地时间。THC、DOC 及目的港拖车分项核算，另确认 ISF 申报方与卸船码头。subject to space & rate confirmation"
+  },
+  {
+    "transport_mode": "air",
+    "pod": "LAX",
+    "supplier_code": null,
+    "id": "szx-lax-bsa",
+    "pol": "SZX",
+    "carrier_service": "美西直飞 · 固定包板 BSA",
+    "etd": "2027-01-02",
+    "eta": "2027-01-03",
+    "transit_days": 1,
+    "cut_off": "2026-12-31",
+    "unit_type": "+500kg",
+    "resource_tier": "own_advantage",
+    "cost_floor_usd": 4.22,
+    "guide_quote_usd": 4.68,
+    "advantage_tags": [
+      "固定包板 BSA",
+      "直飞 LAX",
+      "+500 kg 档"
+    ],
+    "valid_until": "2026-12-31",
+    "remarks": "USD／kg CW，+500 kg 档。示例费率含 FSC，安检、提货及特殊货操作费另计。锂电货先核包装、文件及航司收运条件，舱位及运价二次确认。"
+  },
+  {
+    "transport_mode": "air",
+    "pod": "LAX",
+    "supplier_code": null,
+    "id": "hkg-lax-consolidation",
+    "pol": "HKG",
+    "carrier_service": "常规空运 · 香港集货直飞",
+    "etd": "2027-01-03",
+    "eta": "2027-01-04",
+    "transit_days": 1,
+    "cut_off": "2027-01-01",
+    "unit_type": "+100kg",
+    "resource_tier": "standard_high_cost",
+    "cost_floor_usd": 4.85,
+    "guide_quote_usd": 5.55,
+    "advantage_tags": [
+      "香港交仓",
+      "+100 kg 档"
+    ],
+    "valid_until": "2026-12-31",
+    "remarks": "USD／kg CW，+100 kg 档。跨境陆运、安检、机场与特殊货操作另计。核实板位、单件尺寸及航司收运条件。"
+  }
+]

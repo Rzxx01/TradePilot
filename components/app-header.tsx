@@ -1,0 +1,85 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Anchor, Archive, BookOpen, FlaskConical, Inbox, Radio, RotateCcw, Route } from "lucide-react";
+import { Badge, Button, Dialog } from "@/components/ui";
+import { resetDemoState, useLocalAssets } from "@/lib/local-store";
+import { modeEvent, type RunMode } from "@/lib/run-mode";
+
+const links = [
+  { path: "/desk", label: "询盘工作台", shortLabel: "询盘", icon: Inbox },
+  { path: "/simulator", label: "出海实战沙盘", shortLabel: "沙盘", icon: FlaskConical },
+  { path: "/hub", label: "知识与外部资源库", shortLabel: "资源库", icon: BookOpen },
+  { path: "/timeline", label: "履约时间线", shortLabel: "履约", icon: Route },
+];
+
+export function AppHeader() {
+  const path = usePathname();
+  const { externalRoutes, knowledgeCards, orders } = useLocalAssets();
+  const [configured, setConfigured] = useState({ llm: false, zhihu: false });
+  const [observed, setObserved] = useState<Partial<Record<"llm" | "zhihu", RunMode>>>({});
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const live = (observed.llm ? observed.llm === "live" : configured.llm)
+    && (observed.zhihu ? observed.zhihu === "live" : configured.zhihu);
+  const total = externalRoutes.length + knowledgeCards.length + orders.length;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/mode", { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((value) => {
+        if (value) setConfigured({ llm: value.llm === true, zhihu: value.zhihu === true });
+      })
+      .catch(() => {});
+    const update = (event: Event) => {
+      const { service, mode } = (event as CustomEvent<{ service: "llm" | "zhihu"; mode: RunMode }>).detail;
+      setObserved((current) => ({ ...current, [service]: mode }));
+    };
+    window.addEventListener(modeEvent, update);
+    return () => {
+      controller.abort();
+      window.removeEventListener(modeEvent, update);
+    };
+  }, []);
+
+  return (
+    <header className="topbar">
+      <a href="#main-content" className="skip-link">跳转到工作区</a>
+      <div className="header-inner">
+        <Link className="brand" href="/desk">
+          <span className="brand-mark"><Anchor size={20} strokeWidth={2.2} /></span>
+          <span>TradePilot <span className="brand-cn">贸航</span></span>
+        </Link>
+        <nav className="main-nav" aria-label="主导航">
+          {links.map(({ path: href, label, shortLabel, icon: Icon }) => (
+            <Link key={href} href={href} aria-label={label} aria-current={path === href ? "page" : undefined}>
+              <Icon size={16} aria-hidden="true" /><span className="nav-label">{label}</span>
+              <span className="nav-short-label" aria-hidden="true">{shortLabel}</span>
+            </Link>
+          ))}
+        </nav>
+        <div className="header-controls">
+          <Badge className="mode-badge" tone={live ? "accent" : "warning"}><Radio size={13} />{live ? "Live Mode" : "Demo Mode"}</Badge>
+          <button className="asset-trigger" type="button" onClick={() => { setError(""); setOpen(true); }}>
+            <Archive size={15} /><span>本地资产</span><strong>{total}</strong>
+          </button>
+        </div>
+      </div>
+      <Dialog open={open} onClose={() => setOpen(false)} title="本地资产">
+        <dl className="asset-detail">
+          <div><dt>外部航线</dt><dd>{externalRoutes.length}</dd></div>
+          <div><dt>复盘知识卡</dt><dd>{knowledgeCards.length}</dd></div>
+          <div><dt>演示订单</dt><dd>{orders.length}</dd></div>
+        </dl>
+        {error && <p className="error-text" role="alert">{error}</p>}
+        <Button variant="danger" disabled={!total} onClick={() => {
+          try { resetDemoState(); setOpen(false); }
+          catch { setError("浏览器未允许清除本地资产。"); }
+        }}><RotateCcw size={15} />重置演示资产</Button>
+      </Dialog>
+    </header>
+  );
+}

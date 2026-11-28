@@ -1,0 +1,211 @@
+[
+  {
+    "id": "free_mail_impersonation",
+    "aliases": [
+      "免费邮箱身份核验",
+      "免费邮箱冒充"
+    ],
+    "query": "国际货代 英文询盘 免费邮箱 冒充采购 客户身份 核验"
+  },
+  {
+    "id": "reply_to_mismatch",
+    "aliases": [
+      "Reply-To 域名不同",
+      "Reply-To 不一致"
+    ],
+    "query": "外贸货代 邮件 Reply-To 域名不一致 冒充客户 核验"
+  },
+  {
+    "id": "suspicious_link",
+    "aliases": [
+      "可疑外链",
+      "可疑链接"
+    ],
+    "query": "外贸货代 英文询盘 可疑链接 钓鱼 邮件 核验"
+  },
+  {
+    "id": "payment_change_pressure",
+    "aliases": [
+      "收款账户变更",
+      "改账户催款",
+      "账户变更"
+    ],
+    "query": "外贸货代 邮件 变更收款账户 催款 独立回拨 财务核验"
+  },
+  {
+    "id": "ambiguous_date",
+    "aliases": [
+      "MM/DD 日期歧义",
+      "明确的货好日",
+      "货好日",
+      "美式日期与英制单位"
+    ],
+    "query": "美国客户 英文询盘 MM/DD DD/MM 货好日 CRD 核对",
+    "card_id": "dates-imperial"
+  },
+  {
+    "id": "imperial_units",
+    "aliases": [
+      "英制单位",
+      "毛重及单位",
+      "总毛重及单位",
+      "件数",
+      "体积",
+      "单件尺寸及单位"
+    ],
+    "query": "国际货代 packing list 件重尺 lbs cft kg CBM 英制换算",
+    "card_id": "dates-imperial"
+  },
+  {
+    "id": "fcc",
+    "aliases": [
+      "FCC 无线核验",
+      "FCC 无线产品核验"
+    ],
+    "query": "WiFi 路由器 出口美国 FCC ID Equipment Authorization 型号 标签",
+    "card_id": "fcc-wireless"
+  },
+  {
+    "id": "isf",
+    "aliases": [
+      "ISF 10+2",
+      "ISF 10+2 申报",
+      "ISF 申报责任方"
+    ],
+    "query": "美线 FCL ISF 10+2 进口商 申报代理 装船前24小时",
+    "card_id": "isf-10-plus-2"
+  },
+  {
+    "id": "air_chargeable_weight",
+    "aliases": [
+      "空运计费重 1:167",
+      "空运 1:167 计费重"
+    ],
+    "query": "国际空运 1:167 泡重 6000 航司 计费重 CW",
+    "card_id": "air-chargeable-weight"
+  },
+  {
+    "id": "battery_magnetism",
+    "aliases": [
+      "UN38.3 与磁检",
+      "无线、锂电池及磁性属性",
+      "空运 UN38.3 与磁性核验"
+    ],
+    "query": "国际空运 UN38.3 电池 Wh 测试摘要 磁检 航司收运",
+    "card_id": "air-battery-magnetism"
+  },
+  {
+    "id": "incoterm",
+    "aliases": [
+      "贸易条款",
+      "贸易条款及交接地点",
+      "FOB 与 FCA 交接"
+    ],
+    "query": "Incoterms 2020 集装箱 FOB FCA 指定交货地点 THC DOC 风险转移",
+    "card_id": "fob-vs-fca"
+  },
+  {
+    "id": "terminals",
+    "aliases": [
+      "起运港／机场",
+      "目的港／机场",
+      "起讫港",
+      "箱型与箱量",
+      "运输方式",
+      "品名"
+    ],
+    "query": "美线货代 询盘必问 POL POD UN/LOCODE 40HQ 货类 FCL LCL"
+  },
+  {
+    "id": "own_advantage",
+    "aliases": [
+      "优势直配模式",
+      "自有优势",
+      "优势直配"
+    ],
+    "query": "美线海运 盐田 洛杉矶 长滩 合约约号 快船 普船 直航 保舱 目的港费用"
+  },
+  {
+    "id": "external_partner",
+    "aliases": [
+      "外部合作资源命中模式",
+      "外部合作资源",
+      "外部合作",
+      "商务新录入"
+    ],
+    "query": "美线货代 商务 外部庄家 合作运价 有效期 All-in 附加费 二次确认锁舱",
+    "card_id": "external-rate-intake"
+  },
+  {
+    "id": "external_sourcing",
+    "aliases": [
+      "外部供应商整合模式",
+      "外采",
+      "商务外采",
+      "Savannah",
+      "USSAV",
+      "同行外采与客户脱敏"
+    ],
+    "query": "货代同行 Savannah 美东 偏港 脱敏询价单 防撬客 中转 CY Cut-off",
+    "card_id": "sourcing-privacy"
+  },
+  {
+    "id": "cost_approval",
+    "aliases": [
+      "成本价维护评估与特批模式",
+      "首单成本价特批",
+      "成本价特批",
+      "压价"
+    ],
+    "query": "货代美线 平进平出 首票成本价 主管特批 底价 核对附加费 长期货量",
+    "card_id": "first-shipment-approval"
+  },
+  {
+    "id": "ocean-cutoff-vgm-si-cy",
+    "aliases": [
+      "美线截单三件套"
+    ],
+    "query": "美线出口 海运 SI 截补料 VGM 截重柜 CY Cut-off 改单费",
+    "card_id": "ocean-cutoff-vgm-si-cy"
+  },
+  {
+    "id": "section-301-hts",
+    "aliases": [
+      "Section 301 与 HTS 核验"
+    ],
+    "query": "美国进口 Section 301 附加关税 HTSUS Chapter 99 原产地 排除清单",
+    "card_id": "section-301-hts"
+  },
+  {
+    "id": "la-lb-free-dd",
+    "aliases": [
+      "LA/LB 免用箱与超期费"
+    ],
+    "query": "洛杉矶 长滩 海运 14 days Free D&D Demurrage Detention Last Free Day Chassis",
+    "card_id": "la-lb-free-dd"
+  },
+  {
+    "id": "fcl-lcl-break-even",
+    "aliases": [
+      "FCL／LCL 成本临界点"
+    ],
+    "query": "货代 海运 12 15 CBM 整柜 拼箱 W/M CFS 目的港费用 成本临界点",
+    "card_id": "fcl-lcl-break-even"
+  },
+  {
+    "id": "external-rate-intake",
+    "aliases": [
+      "商务同行运价入库"
+    ],
+    "query": "海运货代 商务运价入库 同行庄家 All-in 报价有效期 二次确认舱位",
+    "card_id": "external-rate-intake"
+  },
+  {
+    "id": "hbl-mbl-release",
+    "aliases": [
+      "HBL／MBL 与放货控制"
+    ],
+    "query": "美线海运 HBL MBL 正本提单 电放 海运单 无单放货 NVOCC",
+    "card_id": "hbl-mbl-release"
+  }
+]

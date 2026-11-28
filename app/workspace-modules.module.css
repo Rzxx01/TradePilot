@@ -1,0 +1,346 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.notice {
+  margin: 0 0 12px;
+  color: var(--teal-deep);
+  font-size: 13px;
+}
+
+.routeTable {
+  width: 100%;
+  min-width: 880px;
+}
+
+.routeTable td {
+  vertical-align: middle;
+}
+
+.routeCode {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.routeCode svg {
+  flex: none;
+  color: var(--teal);
+}
+
+.secondary {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.numerals {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.knowledgeGrid,
+.workspaceColumns {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+}
+
+.knowledgeGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.workspaceColumns {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+}
+
+.knowledgeCard {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+}
+
+.knowledgeHeader,
+.knowledgeLinks,
+.formActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.knowledgeHeader > svg {
+  color: var(--teal);
+}
+
+.knowledgeHeader h2 {
+  flex: 1;
+  min-width: 130px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.knowledgeSummary {
+  margin: 8px 0 12px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.knowledgeLinks {
+  margin-top: auto;
+  padding-top: 10px;
+  gap: 16px;
+}
+
+.cardDetails {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.cardDetails summary {
+  color: var(--teal-deep);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.cardDetails p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+.routeForm,
+.stack {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.formField {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.formField input,
+.formField textarea {
+  min-width: 0;
+}
+
+.select {
+  min-height: 36px;
+  width: 100%;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.formActions {
+  justify-content: flex-end;
+}
+
+.formError {
+  margin: 0;
+  color: #9b321f;
+  font-size: 13px;
+}
+
+.workspaceColumns :global(.panel-heading) h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspaceColumns :global(.panel-heading) h2 svg {
+  flex: none;
+  color: var(--teal);
+}
+
+.scenarioBody,
+.statusBody,
+.orderRoute {
+  padding: 16px 18px;
+}
+
+.scenarioSubject {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.scenarioBody blockquote {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.flowList,
+.factList,
+.scoringList,
+.milestones {
+  list-style: none;
+  margin: 0;
+  padding: 0 18px;
+}
+
+.flowList li,
+.factList li,
+.milestones li,
+.statusBody {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.flowList li,
+.factList li,
+.scoringList > div,
+.milestones li {
+  padding: 11px 0;
+}
+
+.flowList li + li,
+.factList li + li,
+.scoringList > div + div,
+.milestones li + li {
+  border-top: 1px solid var(--line);
+}
+
+.flowStep {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--teal-deep);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: var(--canvas);
+}
+
+.factList svg,
+.statusBody svg {
+  margin-top: 2px;
+  flex: none;
+  color: var(--teal);
+}
+
+.scoringList dt {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-weight: 650;
+}
+
+.scoringList dt small {
+  color: var(--teal-deep);
+  font-size: 12px;
+}
+
+.scoringList dd {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.orderRoute {
+  border-bottom: 1px solid var(--line);
+}
+
+.orderRoute .formField {
+  max-width: 300px;
+  margin-bottom: 12px;
+}
+
+.milestones li {
+  position: relative;
+}
+
+.milestones li > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.milestoneMarker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  background: var(--surface);
+  color: var(--teal-deep);
+  border-radius: 50%;
+}
+
+.milestoneMarker span {
+  width: 9px;
+  height: 9px;
+  background: var(--surface);
+  border: 2px solid var(--teal);
+  border-radius: 50%;
+}
+
+.milestoneMarker[data-confirmed="true"] {
+  background: var(--mint);
+}
+
+.milestones li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 22px;
+  bottom: -22px;
+  left: 10.5px;
+  width: 1px;
+  background: var(--line);
+}
+
+.statusBody {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .workspaceColumns,
+  .knowledgeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
