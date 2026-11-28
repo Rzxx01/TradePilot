@@ -1,4 +1,5 @@
 import type { InquiryAnalysis, InquiryInput } from "../../shared/schema";
+import type { InquiryMissingField } from "./inquiry-reply";
 
 const oceanOrigins = [
   ["CNYTN", /\b(?:CNYTN|Yantian|Shenzhen)\b/i],
@@ -63,25 +64,33 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
   const text = [input.subject, input.body].filter(Boolean).join("\n");
   const air = transport_mode?.value === "air";
   const ocean = transport_mode?.value === "ocean";
-  const numericDate = cargo_ready_date?.value.match(/^(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?$/);
-  const ambiguousDate = !!numericDate && Number(numericDate[1]) <= 12 && Number(numericDate[2]) <= 12
-    && Number(numericDate[1]) !== Number(numericDate[2]);
+  const dateEvidence = cargo_ready_date?.evidence_text ?? "";
+  const numericDate = dateEvidence.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+  const first = Number(numericDate?.[1]);
+  const second = Number(numericDate?.[2]);
+  const ambiguousFormat = first <= 12 && second <= 12 && first !== second;
+  const ambiguousDate = cargo_ready_date && (numericDate
+    ? ambiguousFormat || numericDate[3]?.length !== 4
+    : !/\b\d{4}\b/.test(dateEvidence));
   const wireless = text.match(/\b(?:Wi-?Fi|Bluetooth|wireless|RF|radio frequency|FCC)\b/i);
   const usOcean = ocean && pod?.value.some((code) => code.startsWith("US"));
   const imperial = [gross_weight?.value.unit === "lb" && gross_weight.evidence_text,
     dimensions?.value.unit === "in" && dimensions.evidence_text, volume?.value.unit === "cft" && volume.evidence_text]
     .find((value): value is string => typeof value === "string");
-  const missing_fields = [
+  const checks: [boolean | null | undefined, InquiryMissingField][] = [
     [!transport_mode, "运输方式"], [!pol, "起运港／机场"], [!pod, "目的港／机场"], [!commodity, "品名"],
     [!pieces, "件数"], [!gross_weight, "总毛重及单位"], [air && !dimensions, "单件尺寸及单位"],
     [!air && !volume && !dimensions, "体积"], [ocean && !container, "箱型与箱量"],
     [!cargo_ready_date || ambiguousDate, "明确的货好日"], [!incoterm, "贸易条款及交接地点"],
     [!special_cargo && (air || !!wireless), "无线、锂电池及磁性属性"], [usOcean && !isf_filer, "ISF 申报责任方"],
-  ].filter(([missing]) => missing).map(([, label]) => String(label));
+  ];
+  const missing_fields = checks.filter(([missing]) => missing).map(([, label]) => label);
 
   const warnings: InquiryAnalysis["warnings"] = [];
   if (ambiguousDate && cargo_ready_date) warnings.push({
-    code: "ambiguous_date", message: "日期可能使用 MM/DD 或 DD/MM，请用英文月份或 ISO 日期确认货好日。",
+    code: "ambiguous_date", message: ambiguousFormat
+      ? "日期可能使用 MM/DD 或 DD/MM，请用 YYYY-MM-DD 确认货好日。"
+      : "货好日缺少明确的完整日期，请用 YYYY-MM-DD 确认。",
     evidence_text: cargo_ready_date.evidence_text,
   });
   if (imperial) warnings.push({

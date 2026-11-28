@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, ExternalLink, FileSearch, Inbox, Plane, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, BookOpen, Copy, ExternalLink, FileSearch, Inbox, Plane, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
+import { useRef, useState } from "react";
 import { Badge, Button, Card, Textarea } from "@/components/ui";
 import { getActiveExternalRoutes, useLocalAssets } from "@/lib/local-store";
+import { draftInquiryReply } from "@/lib/rules/inquiry-reply";
 import { reportMode, type RunMode } from "@/lib/run-mode";
 import type { InquiryAnalysis, InquirySample, KnowledgeCard, RiskCheck, RouteProduct, ZhihuRef } from "@/shared/schema";
 import styles from "./workspace.module.css";
@@ -18,7 +19,7 @@ const fieldNames = {
 } satisfies Record<Exclude<keyof InquiryAnalysis, "missing_fields" | "warnings">, string>;
 
 const warningNames = {
-  ambiguous_date: "MM/DD 日期歧义", imperial_units: "英制单位", fcc: "FCC 无线核验",
+  ambiguous_date: "货好日歧义", imperial_units: "英制单位", fcc: "FCC 无线核验",
   air_chargeable_weight: "空运计费重 1:167", battery_magnetism: "UN38.3 与磁检", isf: "ISF 10+2",
 };
 const riskNames = {
@@ -85,6 +86,9 @@ export function DeskWorkspace({ inquiries, products, cards }: {
   const [sampleId, setSampleId] = useState(inquiries[0]?.id ?? "");
   const [text, setText] = useState(emailText(inquiries[0]));
   const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [draft, setDraft] = useState<ReturnType<typeof draftInquiryReply> | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
+  const englishDraft = useRef<HTMLTextAreaElement>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState("");
   const [refs, setRefs] = useState<ZhihuRef[]>([]);
@@ -106,6 +110,8 @@ export function DeskWorkspace({ inquiries, products, cards }: {
     setSampleId(id);
     setText(next);
     setResult(null);
+    setDraft(null);
+    setCopyStatus("");
     setError("");
     setRefs([]);
     setLookupError("");
@@ -123,10 +129,24 @@ export function DeskWorkspace({ inquiries, products, cards }: {
       const data: AnalysisResult = await response.json();
       reportMode("llm", data.mode);
       setResult(data);
+      setDraft(draftInquiryReply(data.analysis));
+      setCopyStatus("");
     } catch {
       setError("解析未完成，请重试。");
     } finally {
       setAnalyzing(false);
+    }
+  }
+
+  async function copyEnglish() {
+    if (!draft?.en.trim()) return;
+    try {
+      await navigator.clipboard.writeText(draft.en);
+      setCopyStatus("已复制英文回复。");
+    } catch {
+      englishDraft.current?.focus();
+      englishDraft.current?.select();
+      setCopyStatus("无法访问剪贴板，请手动复制已选中的英文回复。");
     }
   }
 
@@ -167,13 +187,13 @@ export function DeskWorkspace({ inquiries, products, cards }: {
             placeholder="Paste an inquiry email…" onChange={(event) => changeText(event.target.value)}
             disabled={analyzing || !!lookingUp} spellCheck={false} className={styles.email} />
           {error && <p className="error-text" role="alert">{error}</p>}
-          <Button type="submit" disabled={!text.trim() || analyzing || !!lookingUp}><ScanLine size={16} />{analyzing ? "解析中…" : "解析询盘"}</Button>
+          <Button type="submit" disabled={!text.trim() || analyzing || !!lookingUp}><ScanLine size={16} />{analyzing ? "解析中…" : result ? "重新解析" : "解析询盘"}</Button>
         </form>
       </Card>
 
       <div className={styles.stack}>
         <Card>
-          <div className="panel-heading"><h2><FileSearch size={17} />字段与证据</h2>{analysis && <Badge tone={analysis.missing_fields.length ? "warning" : "accent"}>{analysis.missing_fields.length ? `${analysis.missing_fields.length} 项待核` : "字段齐全"}</Badge>}</div>
+          <div className="panel-heading"><h2><FileSearch size={17} />字段与证据</h2>{result && <Badge tone={result.mode === "demo" ? "warning" : "accent"}>{result.mode === "demo" ? "本地规则解析" : "模型解析"}</Badge>}</div>
           {!analysis ? (
             <div className={styles.empty}>
               <FileSearch size={22} aria-hidden="true" />
@@ -210,7 +230,7 @@ export function DeskWorkspace({ inquiries, products, cards }: {
             {analysis?.warnings.map((item) => <article className={styles.finding} key={item.code}>
               <h3>{warningNames[item.code]}</h3><p>{item.message}</p>
               {item.evidence_text && <mark lang="en">{item.evidence_text}</mark>}
-              <button type="button" className="inline-action" onClick={() => lookup(warningNames[item.code])} disabled={!!lookingUp}>
+              <button type="button" className="inline-action" onClick={() => lookup(item.code === "ambiguous_date" ? item.code : warningNames[item.code])} disabled={!!lookingUp}>
                 <BookOpen size={13} />查相关经验
               </button>
             </article>)}
@@ -219,6 +239,21 @@ export function DeskWorkspace({ inquiries, products, cards }: {
       </div>
 
       <div className={styles.stack}>
+        <Card>
+          <div className="panel-heading"><h2><Send size={17} />双语回复草稿</h2></div>
+          {draft ? <div className={styles.editor}>
+            <label htmlFor="reply-en">英文回复</label>
+            <Textarea id="reply-en" lang="en" rows={10} value={draft.en} ref={englishDraft} disabled={analyzing}
+              onChange={(event) => { setDraft({ ...draft, en: event.target.value }); setCopyStatus(""); }} />
+            <Button variant="secondary" size="sm" onClick={copyEnglish} disabled={analyzing || !draft.en.trim()}>
+              <Copy size={14} />复制英文回复
+            </Button>
+            {copyStatus && <p className="muted" role="status">{copyStatus}</p>}
+            <label htmlFor="reply-zh">中文回复</label>
+            <Textarea id="reply-zh" lang="zh-CN" rows={8} value={draft.zh} disabled={analyzing}
+              onChange={(event) => setDraft({ ...draft, zh: event.target.value })} />
+          </div> : <p className="section-body muted">解析询盘后生成回复。</p>}
+        </Card>
         <Card>
           <div className="panel-heading"><h2><Ship size={17} />航线资源</h2><Link href="/hub" className="inline-action">查看资源库 <ArrowRight size={13} /></Link></div>
           {!analysis && <ul className={styles.routeList}>{products.slice(0, 2).map((product) => <RouteLine key={product.id} product={product} />)}</ul>}
