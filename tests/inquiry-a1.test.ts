@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { analyzeLocally, inquiryText } from "../lib/rules/inquiry-check";
+import { analyzeLocally, completeInquiry, inquiryText } from "../lib/rules/inquiry-check";
 import { draftInquiryReply } from "../lib/rules/inquiry-reply";
 import { InquiryAnalysisSchema, InquiryInputSchema, InquiryRecordSchema, InquirySampleSchema } from "../shared/schema";
 
@@ -65,6 +65,40 @@ test("A1 does not promote per-package figures to totals and asks for updated Sav
   assert.match(reply.en, /updated cargo-ready date/);
   assert.match(reply.en, /verify the package count, total gross weight and total volume/);
   assert.doesNotMatch(reply.en, /20 kg|20 CBM|August 22/);
+});
+
+test("per-pallet weight stays separate from the shipment total in local and model results", () => {
+  const input = {
+    body: "Air freight from SZX to LAX for 5 pallets. The shipment is 20 kg per pallet and 100 kg in total. The total volume is 0.05 CBM.",
+  };
+  const local = analyzeLocally(input);
+  const model = completeInquiry(input, {
+    ...local,
+    gross_weight: { value: { amount: 20, unit: "kg" }, evidence_text: "20 kg" },
+    chargeable_weight_kg: { value: 20, evidence_text: "20 kg" },
+  });
+  for (const analysis of [local, model]) {
+    assert.deepEqual(analysis.gross_weight, { value: { amount: 100, unit: "kg" }, evidence_text: "100 kg" });
+    assert.equal(analysis.chargeable_weight_kg?.value, 100);
+    assert.ok(input.body.includes(analysis.chargeable_weight_kg!.evidence_text));
+  }
+
+  const paired = analyzeLocally(getSample("A1-US-07"));
+  assert.equal(paired.gross_weight?.value.amount, 11288);
+  assert.equal(paired.volume?.value.amount, 86.93);
+});
+
+test("transit airports stay distinct from alternative departure airports", () => {
+  const input = { subject: "Air freight via HKG", body: "Air freight quote to LAX from SZX via HKG." };
+  const local = analyzeLocally(input);
+  const model = completeInquiry(input, { ...local, pol: { value: "HKG", evidence_text: "HKG" } });
+  for (const analysis of [local, model]) {
+    assert.deepEqual(analysis.pol, { value: "SZX", evidence_text: "SZX" });
+    assert.ok(!analysis.warnings.some(({ code }) => code === "origin_options"));
+  }
+
+  const alternative = analyzeLocally({ body: "Air freight from SZX or CAN via HKG to ATL." });
+  assert.deepEqual(alternative.warnings.find(({ code }) => code === "origin_options")?.evidence_text, "SZX or CAN");
 });
 
 test("known locations and an uncounted container do not imply a confirmed equipment quantity", () => {
