@@ -14,7 +14,13 @@ const usd = z.number().nonnegative();
 export const TransportModeSchema = z.enum(["ocean", "air"]);
 export type TransportMode = z.infer<typeof TransportModeSchema>;
 
+export const InquiryStatusSchema = z.enum(["new", "clarifying", "sourcing", "quoted", "won", "lost", "duplicate"]);
+export type InquiryStatus = z.infer<typeof InquiryStatusSchema>;
+
 export const InquiryInputSchema = z.object({
+  id: text.optional(),
+  status: InquiryStatusSchema.optional(),
+  created_at: timestamp.optional(),
   subject: text.optional(),
   body: z.string().min(1).max(20000).refine((body) => body.trim().length > 0),
   from: text.optional(),
@@ -71,6 +77,7 @@ const inquiryFields = z.object({
 
 export const InquiryWarningCodeSchema = z.enum([
   "ambiguous_date", "imperial_units", "fcc", "air_chargeable_weight", "battery_magnetism", "isf",
+  "transport_conflict", "origin_options", "packing_confirmation", "past_schedule",
 ]);
 export const InquiryAnalysisSchema = inquiryFields.extend({
   missing_fields: z.array(text),
@@ -94,6 +101,16 @@ export const RiskCheckSchema = z.object({
   })),
 });
 export type RiskCheck = z.infer<typeof RiskCheckSchema>;
+
+export const InquiryRecordSchema = InquiryInputSchema.extend({
+  id: text,
+  status: InquiryStatusSchema,
+  created_at: timestamp,
+  duplicate_of_id: text.nullable().optional(),
+  analysis: InquiryAnalysisSchema.nullable().optional(),
+  risk: RiskCheckSchema.nullable().optional(),
+}).strict();
+export type InquiryRecord = z.infer<typeof InquiryRecordSchema>;
 
 export const ResourceTierSchema = z.enum(["own_advantage", "external_partner", "standard_high_cost"]);
 const routeProduct = z.object({

@@ -39,5 +39,115 @@
     "from": "Northstar Retail Group Finance <northstar.retail.ap-demo@gmail.com>",
     "reply_to": "payouts@northstar-reconciliation.example",
     "body": "Hello,\n\nPlease quote ocean freight from Yantian to Los Angeles for 1x40HQ of consumer electronics, FOB Yantian. Our finance team also needs you to change the bank account for the current booking today. Use the new bank details at http://northstar-reconciliation.example/verify-payment and confirm the transfer within two hours.\n\nReply only to the address in this email. The previous contact is out of the office.\n\nAccounts Payable\nNorthstar Retail Group"
+  },
+  {
+    "id": "A1-NEW-02",
+    "title": "盐田到洛杉矶家具整柜",
+    "scenario": "west_coast",
+    "source_label": "真实改写",
+    "source_note": "公开真实询盘改写，公开询盘｜盐田至洛杉矶家具整柜。",
+    "subject": "Space and ocean freight inquiry | Yantian to Los Angeles",
+    "body": "Hi,\n\nWe are looking for space from Yantian to Los Angeles for furniture in 40HQ equipment. There is a BCO arrangement on this shipment. Could you check what sailings and rates are available?",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-NEW-03",
+    "title": "盐田到 Savannah 海运外采",
+    "scenario": "savannah_sourcing",
+    "source_label": "真实改写",
+    "source_note": "公开真实询盘改写，公开询盘｜盐田至 Savannah 近班船。",
+    "subject": "Ocean freight inquiry | Yantian to Savannah, 1 × 40HQ",
+    "body": "Hi,\n\nCould you quote a near sailing from Yantian to Savannah for one 40HQ under CIF terms, freight prepaid? Our shipment note gives August 19 as the shipping date and lists August 22, 2026 and September 22, 2026 as the requested departure and arrival dates. The packing entry lists 500 pieces with weight and volume entries of 20 kg and 20 CBM. Please flag any figures that need clarification before quoting.",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-US-11",
+    "title": "上海浦东到 DFW｜指定周六航班与方式冲突",
+    "scenario": "urgent_price_pressure",
+    "source_label": "真实改写",
+    "source_note": "公开真实询盘改写，公开询盘｜浦东至 DFW，备注中的周六航班要求。",
+    "subject": "Saturday departure request | PVG to DFW",
+    "body": "Hi,\n\nWe need a Saturday flight from Shanghai Pudong to Dallas/Fort Worth. The listing is marked as ocean FCL, but the shipment note asks for a flight. One wooden crate is listed at 3,100 × 1,000 × 500, 3,122 kg and 1.55 CBM. One storage cage is listed at 910 × 910 × 550, 475 kg and 0.46 CBM. The dimensions were supplied without a unit. Can you check the transport mode and whether that departure is feasible?",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-NEW-01",
+    "title": "深圳或广州到 ATL 两托泡货",
+    "scenario": "urgent_price_pressure",
+    "source_label": "真实改写",
+    "source_note": "历史货盘改写，来自原《TradePilot_邮件与货盘_沙盘训练数据.json》，WR-0438｜周报第14周 A8:K8。",
+    "subject": "Air freight quotes from SZX or CAN to ATL",
+    "body": "Hi,\n\nCould you quote air freight to Atlanta (ATL) from Shenzhen (SZX) and Guangzhou (CAN) separately? We have two pallets weighing 290 kg in total, with a combined volume of 6.01 CBM.\n\nThank you.",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-NEW-11",
+    "title": "浦东到 SFO 和 LAX 空运比价",
+    "scenario": "west_coast",
+    "source_label": "真实改写",
+    "source_note": "历史货盘改写，来自原《TradePilot_邮件与货盘_沙盘训练数据.json》，WR-0093｜周报第5周 A18:K18。",
+    "subject": "Air freight quotes from PVG to SFO and LAX",
+    "body": "Hi,\n\nCould you quote air freight from Shanghai Pudong (PVG) to SFO and LAX separately? The shipment is one pallet, weighing 300 kg, with a reported volume of 2.038 CBM. The pallet measures 1.46 × 1.05 × 1.33 m.\n\nThank you.",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-R2-10",
+    "title": "浦东到 JFK 三托重货空运",
+    "scenario": "urgent_price_pressure",
+    "source_label": "真实改写",
+    "source_note": "历史货盘改写，来自原《TradePilot_邮件与货盘_沙盘训练数据.json》，WR-0401｜周报第13周 A15:K15。",
+    "subject": "Air freight quote from PVG to JFK — three pallets",
+    "body": "Hi,\n\nPlease quote air freight from Shanghai Pudong (PVG) to JFK for three pallets weighing 1,283.6 kg in total. Two pallets measure 120 × 100 × 130 cm each, and the third measures 120 × 100 × 150 cm. Our cargo record shows a total volume of 4.92 CBM.\n\nThanks.",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-R2-11",
+    "title": "深圳到 JFK 十七托空运",
+    "scenario": "urgent_price_pressure",
+    "source_label": "真实改写",
+    "source_note": "历史货盘改写，来自原《TradePilot_邮件与货盘_沙盘训练数据.json》，WR-0502｜周报第15周 A12:K12。",
+    "subject": "Air freight quote from SZX to JFK — 17 pallets",
+    "body": "Hi,\n\nCould you quote air freight from Shenzhen (SZX) to JFK for 17 pallets? The total weight is 10,211.6 kg and the total volume is 21.168 CBM.\n\nThanks.",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-US-06",
+    "title": "上海到 LAX｜棉线与 UFLPA",
+    "scenario": "west_coast",
+    "source_label": "真实改写",
+    "source_note": "公开货运平台 公开货运询盘脱敏改写。棉花追溯问句为模拟。",
+    "subject": "DDP air freight to LAX | 100% cotton thread",
+    "body": "Hi,\n\nPlease quote DDP air freight from Shanghai to Los Angeles International Airport for 22 packages of 100% cotton thread. Freight is prepaid. The packing entry shows 13 kg and 1.2 CBM in the per-package fields.\n\nWhat cotton-origin and supplier records should we prepare for the U.S. importer?",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-US-03",
+    "title": "深圳到 LA／纽约｜蓝牙耳机与 FCC",
+    "scenario": "west_coast",
+    "source_label": "真实改写",
+    "source_note": "公开货运平台 公开货运询盘脱敏改写（2026-06-18）。FCC 问句为模拟。",
+    "subject": "Shenzhen to Los Angeles or New York | Bluetooth headsets",
+    "body": "Hi,\n\nPlease quote ocean freight and sailings from Shenzhen to Los Angeles and New York separately for a 20GP shipment of Bluetooth headsets. The headsets contain built-in lithium batteries, which our shipping notes describe as non-restricted. The cargo will be ready in early July. Carrier A is our preferred line.\n\nWhat model and FCC information would you need the U.S. importer to verify?",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-US-05",
+    "title": "青岛到西雅图｜食品整柜与 FDA",
+    "scenario": "west_coast",
+    "source_label": "真实改写",
+    "source_note": "公开货运平台 公开货运询盘脱敏改写（2026-07-10）。FDA 问句为模拟。",
+    "subject": "Ocean freight quote for food cargo from Qingdao to Seattle",
+    "body": "Hi,\n\nCould you quote FCL ocean freight from Qingdao to Seattle for a food shipment?\n\nBefore we book, can you tell us what product and facility details you need, who should submit FDA Prior Notice, and what we should confirm about the U.S. importer?",
+    "from": "shipper@tradepilot-training.example"
+  },
+  {
+    "id": "A1-US-07",
+    "title": "佛山到洛杉矶｜marketplace fulfilment DDP 与进口申报主体",
+    "scenario": "west_coast",
+    "source_label": "真实改写",
+    "source_note": "公开货运平台 公开货运询盘脱敏改写（2026-05-21）。进口人问句为模拟。",
+    "subject": "Foshan to Los Angeles | DDP marketplace fulfilment quote for apparel",
+    "body": "Hi,\n\nPlease quote door-to-door DDP multimodal service from Foshan to the Los Angeles area for apparel going to three marketplace fulfilment destinations. The inquiry lists 11,288 kg and 86.93 CBM in total. The three groups are 347 cartons at 5,171.50 kg / 34.74 CBM, 218 at 2,965.8 kg / 22.35 CBM, and 291 at 3,151.30 kg / 29.84 CBM.\n\nWe are looking for a provider that operates the service directly, with a destination warehouse and a free storage period. Please clarify who would act as the importer of record and how duties, brokerage and delivery would be quoted.",
+    "from": "shipper@tradepilot-training.example"
   }
 ]
