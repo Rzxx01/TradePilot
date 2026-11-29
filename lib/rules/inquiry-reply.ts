@@ -1,4 +1,5 @@
 import type { InquiryAnalysis } from "../../shared/schema";
+import { cargoMentions } from "./inquiry-cargo";
 
 const questions = {
   "运输方式": ["Would you prefer ocean freight or air freight?", "请问您希望采用海运还是空运？"],
@@ -22,13 +23,20 @@ export function draftInquiryReply(analysis: InquiryAnalysis) {
   const followUps: [string, string][] = [];
   const reportedDate = analysis.warnings.find(({ code }) => code === "ambiguous_date")?.evidence_text
     ?.match(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/)?.[0];
+  const cargo = cargoMentions(analysis.special_cargo?.value ?? "");
 
   for (const [field, question] of Object.entries(questions)) {
     if (!analysis.missing_fields.includes(field)) continue;
-    followUps.push(field === "明确的货好日" && reportedDate ? [
-      `Could you confirm the full cargo-ready date for ${reportedDate}, including the year (YYYY-MM-DD)?`,
-      `请将原文中的 ${reportedDate} 写成 YYYY-MM-DD，确认月、日及年份。`,
-    ] : question);
+    if (field === "明确的货好日" && reportedDate) {
+      followUps.push([
+        `Could you confirm the full cargo-ready date for ${reportedDate}, including the year (YYYY-MM-DD)?`,
+        `请将原文中的 ${reportedDate} 写成 YYYY-MM-DD，确认月、日及年份。`,
+      ]);
+    } else if (field === "无线、锂电池及磁性属性" && cargo.some(({ kind }) => kind === "wireless")) {
+      followUps.push(["Does the shipment contain batteries, magnets, or magnetic components?", "请确认货物是否含电池、磁铁或其他磁性部件。"]);
+    } else {
+      followUps.push(question);
+    }
   }
 
   const imperialUnits = [
@@ -45,9 +53,13 @@ export function draftInquiryReply(analysis: InquiryAnalysis) {
   if (analysis.warnings.some(({ code }) => code === "fcc")) {
     followUps.push(["Could you share the product model and, if applicable, the FCC ID or equipment authorization details?", "请提供产品型号及适用的 FCC ID 或设备授权信息。"]);
   }
-  if (analysis.transport_mode?.value === "air" && /\b(?:lithium|battery|batteries)\b/i.test(analysis.special_cargo?.value ?? "")
-    && !/^no\b/i.test(analysis.special_cargo?.value ?? "")) {
-    followUps.push(["Could you confirm the battery type, watt-hours, and how the batteries are packed, and share the UN38.3 test summary if applicable?", "请确认电池类型、瓦时数及装配方式，并提供适用的 UN38.3 测试摘要。"]);
+  if (analysis.transport_mode?.value === "air") {
+    if (cargo.some(({ kind, negated }) => kind === "battery" && !negated)) {
+      followUps.push(["Could you confirm the battery type, watt-hours, and how the batteries are packed, and share the UN38.3 test summary if applicable?", "请确认电池类型、瓦时数及装配方式，并提供适用的 UN38.3 测试摘要。"]);
+    }
+    if (cargo.some(({ kind, negated }) => kind === "magnetism" && !negated)) {
+      followUps.push(["Could you confirm the magnetic field strength of the packed cargo and provide a magnetic inspection report if the airline requires one?", "请确认外包装状态下的磁场强度，并提供航司要求的磁检报告（如适用）。"]);
+    }
   }
 
   const origin = analysis.pol?.value;

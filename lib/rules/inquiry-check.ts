@@ -1,4 +1,5 @@
 import type { InquiryAnalysis, InquiryInput } from "../../shared/schema";
+import { cargoMentions } from "./inquiry-cargo";
 import type { InquiryMissingField } from "./inquiry-reply";
 
 const oceanOrigins = [
@@ -60,8 +61,22 @@ export function inquiryText(input: InquiryInput) {
 
 export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): InquiryAnalysis {
   const { transport_mode, pol, pod, commodity, pieces, gross_weight, dimensions, volume, container, cargo_ready_date,
-    incoterm, special_cargo, isf_filer } = result;
-  const text = [input.subject, input.body].filter(Boolean).join("\n");
+    incoterm, isf_filer } = result;
+  const bodyCargo = cargoMentions(input.body);
+  const subject = input.subject ?? "";
+  const subjectCargo = cargoMentions(subject);
+  const cargo = bodyCargo.length ? bodyCargo : subjectCargo;
+  const source = bodyCargo.length ? input.body : subject;
+  const lastCargo = cargo.at(-1);
+  const special_cargo = lastCargo ? evidence(
+    [...new Set(cargo.map(({ sentence }) => sentence))].join("\n"),
+    source.slice(cargo[0].start, lastCargo.start + lastCargo.sentence.length),
+  ) : result.special_cargo;
+  const wirelessSource = bodyCargo.some(({ kind }) => kind === "wireless") ? bodyCargo : subjectCargo;
+  const wirelessMentions = wirelessSource.filter(({ kind }) => kind === "wireless");
+  const fccEvidence = wirelessMentions.length ? wirelessMentions.find(({ negated }) => !negated)
+    : [...bodyCargo, ...subjectCargo].find(({ kind, negated }) => kind === "fcc" && !negated);
+  const missingSpecialCargo = cargo.length ? !cargo.some(({ kind }) => kind === "battery" || kind === "magnetism") : !special_cargo;
   const air = transport_mode?.value === "air";
   const ocean = transport_mode?.value === "ocean";
   const dateEvidence = cargo_ready_date?.evidence_text ?? "";
@@ -72,7 +87,6 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
   const ambiguousDate = cargo_ready_date && (numericDate
     ? ambiguousFormat || numericDate[3]?.length !== 4
     : !/\b\d{4}\b/.test(dateEvidence));
-  const wireless = text.match(/\b(?:Wi-?Fi|Bluetooth|wireless|RF|radio frequency|FCC)\b/i);
   const usOcean = ocean && pod?.value.some((code) => code.startsWith("US"));
   const imperial = [gross_weight?.value.unit === "lb" && gross_weight.evidence_text,
     dimensions?.value.unit === "in" && dimensions.evidence_text, volume?.value.unit === "cft" && volume.evidence_text]
@@ -82,7 +96,7 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     [!pieces, "件数"], [!gross_weight, "总毛重及单位"], [air && !dimensions, "单件尺寸及单位"],
     [!air && !volume && !dimensions, "体积"], [ocean && !container, "箱型与箱量"],
     [!cargo_ready_date || ambiguousDate, "明确的货好日"], [!incoterm, "贸易条款及交接地点"],
-    [!special_cargo && (air || !!wireless), "无线、锂电池及磁性属性"], [usOcean && !isf_filer, "ISF 申报责任方"],
+    [missingSpecialCargo && (air || !!fccEvidence), "无线、锂电池及磁性属性"], [usOcean && !isf_filer, "ISF 申报责任方"],
   ];
   const missing_fields = checks.filter(([missing]) => missing).map(([, label]) => label);
 
@@ -97,9 +111,9 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     code: "imperial_units", message: "核实原始单位后换算。1 lb = 0.45359237 kg，1 in = 2.54 cm，1 ft³ ≈ 0.0283168 m³。",
     evidence_text: imperial,
   });
-  if (wireless) warnings.push({
+  if (fccEvidence) warnings.push({
     code: "fcc", message: "按型号确认射频属性、FCC ID 或适用的设备授权，并向进口方核对标签和资料。",
-    evidence_text: wireless[0],
+    evidence_text: fccEvidence.sentence,
   });
   if (air) {
     warnings.push({
@@ -114,7 +128,7 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     code: "isf", message: "核对 ISF 10+2 的 ISF Importer 与申报代理，一般货物应在境外装船前 24 小时提交主要数据。",
     evidence_text: isf_filer?.evidence_text ?? pod?.evidence_text ?? null,
   });
-  return { ...result, missing_fields, warnings };
+  return { ...result, special_cargo, missing_fields, warnings };
 }
 
 export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
@@ -147,7 +161,6 @@ export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
   const incoterm = fromMatch(text.match(/\b(?:EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i), (m) => m[0].toUpperCase());
   const urgency = textEvidence(text.match(/\b(?:ASAP|as soon as possible|urgent|time-sensitive|next available (?:flight|sailing)|(?:deliver|arrive|arrival) by [^,\n;.]{2,45})\b/i));
   const isf_filer = textEvidence(text.match(/\b(?:our (?:US )?(?:customs )?broker|(?:the )?importer|we)\s+(?:will\s+)?(?:file|handle|submit|take care of)\s+(?:the\s+)?ISF(?:\s*10\s*\+\s*2)?/i));
-  const special_cargo = textEvidence(text.match(/\b(?:no\s+(?:lithium\s+)?batteries(?:\s+(?:or|and)\s+(?:magnets?|magnetic\s+\w+))?|(?:contains?|with|includes?)\s+(?:built-in\s+)?(?:lithium[- ]ion|lithium[- ]metal|button[- ]cell|magnets?|magnetic)\b[^,.\r\n;]{0,32})/i));
   const additional_requirements = textEvidence(text.match(/\b(?:all[- ]in(?: rate| quote)?|(?:other|another|competing)\s+(?:forwarder|broker)\b[^.\r\n;]{0,110}|target(?:\s+(?:rate|budget))?\s+(?:is\s+)?(?:USD\s*|\$)[\d.,]+|please\s+beat\b[^.\r\n;]{0,70})/i));
   const customer = input.from ? evidence(input.from, input.from) : textEvidence(input.body.match(/^From:[ \t]*(.+)$/im));
 
@@ -169,7 +182,7 @@ export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
 
   return completeInquiry(input, {
     transport_mode, pol, pod, customer, commodity, hs6_candidates, pieces, gross_weight, dimensions, volume, container,
-    chargeable_weight_kg, cargo_ready_date, incoterm, urgency, isf_filer, special_cargo, additional_requirements,
+    chargeable_weight_kg, cargo_ready_date, incoterm, urgency, isf_filer, special_cargo: null, additional_requirements,
     missing_fields: [], warnings: [],
   });
 }
