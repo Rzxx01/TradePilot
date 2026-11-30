@@ -80,6 +80,7 @@ export const InquiryWarningCodeSchema = z.enum([
   "transport_conflict", "origin_options", "packing_confirmation", "past_schedule",
 ]);
 export const InquiryAnalysisSchema = inquiryFields.extend({
+  dimension_groups: z.array(evidence(dimensions.extend({ pieces: count })).unwrap()).min(2).optional(),
   missing_fields: z.array(text),
   warnings: z.array(z.object({
     code: InquiryWarningCodeSchema,

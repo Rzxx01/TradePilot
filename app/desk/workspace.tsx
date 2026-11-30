@@ -16,7 +16,7 @@ const fieldNames = {
   volume: "总体积", container: "箱型与箱量", chargeable_weight_kg: "计费重 CW", cargo_ready_date: "货好日",
   incoterm: "贸易条款", urgency: "时效诉求", isf_filer: "ISF 申报方", special_cargo: "特殊货属性",
   additional_requirements: "附加要求",
-} satisfies Record<Exclude<keyof InquiryAnalysis, "missing_fields" | "warnings">, string>;
+} satisfies Record<Exclude<keyof InquiryAnalysis, "missing_fields" | "warnings" | "dimension_groups">, string>;
 
 const warningNames = {
   ambiguous_date: "货好日歧义", imperial_units: "英制单位", fcc: "FCC 无线核验",
@@ -209,6 +209,13 @@ export function DeskWorkspace({ inquiries, products, cards }: {
             <>
               <dl className={styles.fields}>
                 {(Object.keys(fieldNames) as (keyof typeof fieldNames)[]).map((key) => {
+                  if (key === "dimensions" && analysis.dimension_groups) {
+                    return analysis.dimension_groups.map(({ value, evidence_text }, index) => (
+                      <div key={"dimension-group-" + index}><dt>箱规分组 {index + 1}</dt><dd>
+                        <details><summary>{value.pieces} 件 · {displayValue(value, "dimensions")}</summary><mark lang="en">{evidence_text}</mark></details>
+                      </dd></div>
+                    ));
+                  }
                   const field = analysis[key];
                   if (!field) return null;
                   return <div key={key}><dt>{fieldNames[key]}</dt><dd>

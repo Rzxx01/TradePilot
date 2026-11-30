@@ -37,6 +37,17 @@ const airDestinations = [
 ] as const;
 const countWords = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const countPattern = ["[1-9]\\d{0,2}(?:,\\d{3})+", "[1-9]\\d*", ...countWords.slice(1)].join("|");
+const packageType = "(?:cartons?|ctns?|pieces?|pcs|crates?|packages?|pallets?|pkgs?)";
+const packageCount = new RegExp(String.raw`\b(${countPattern})\s*${packageType}\b`, "gi");
+const groupCount = new RegExp(packageCount.source + String.raw`[ \t]*(?:(?:at|measuring)[ \t]+|[:=][ \t]*)?$`, "i");
+const sizePattern = /\b(\d[\d,]*(?:\.\d+)?)\s*[×x*]\s*(\d[\d,]*(?:\.\d+)?)\s*[×x*]\s*(\d[\d,]*(?:\.\d+)?)(?:[ \t]*(cm|centimeters?|m(?:eters?)?|in(?:ches)?|"))?(?=\s|[.,;)]|$)/gi;
+const monthPattern = "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
+const readyDatePattern = new RegExp(
+  String.raw`\b(?:cargo[- ]ready(?: date)?|ready|available)(?:\s+for\s+pick[- ]?up)?(?:\s+(?:on|by|is|in)|\s*[:=])?\s*`
+  + String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|next\s+(?:week|month|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|`
+  + String.raw`(?:early|mid|late)[ -]+${monthPattern}\.?(?:,?\s+\d{4})?|${monthPattern}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|`
+  + String.raw`\d{1,2}\s+${monthPattern}\.?(?:\s+\d{4})?)\b`, "i",
+);
 const toNumber = (raw: string) => Number(raw.replaceAll(",", ""));
 const toCount = (raw: string) => countWords.indexOf(raw.toLowerCase()) > 0 ? countWords.indexOf(raw.toLowerCase()) : toNumber(raw);
 const todayInChina = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
@@ -127,22 +138,51 @@ const reportedVolume = (text: string) => fromMatch(shipmentTotal(text, "volume")
   (m) => ({ amount: toNumber(m[1]), unit: /^(?:cbm|m)/i.test(m[2]) ? "cbm" as const : "cft" as const }));
 const shipmentText = (input: InquiryInput) => [input.subject, input.body].filter(Boolean).join("\n");
 
+function dimensionsFromMatch(match: RegExpExecArray) {
+  const scale = /^m/i.test(match[4]) ? 100 : 1;
+  return {
+    length: toNumber(match[1]) * scale, width: toNumber(match[2]) * scale, height: toNumber(match[3]) * scale,
+    unit: /^[cm]/i.test(match[4]) ? "cm" as const : "in" as const,
+  };
+}
+
+function packageSizes(text: string) {
+  const sizes = [...text.matchAll(sizePattern)];
+  const single = sizes[0]?.[4] && sizes.every(([size]) => size === sizes[0][0])
+    ? evidence(dimensionsFromMatch(sizes[0]), sizes[0][0]) : null;
+  // shortcut: groups need an inline package count and an explicit unit on each size; otherwise ask for a complete breakdown.
+  const matchedGroups = sizes.length < 2 ? [] : sizes.flatMap((size) => {
+    if (!size[4]) return [];
+    const prefix = text.slice(Math.max(0, size.index - 100), size.index).match(groupCount);
+    if (!prefix) return [];
+    const each = measureSuffix(text, size).match(/^[ \t]+each\b/i)?.[0] ?? "";
+    return [{ start: size.index - prefix[0].length,
+      field: evidence({ ...dimensionsFromMatch(size), pieces: toCount(prefix[1]) }, prefix[0] + size[0] + each) }];
+  });
+  const groups = matchedGroups.length && matchedGroups.length === sizes.length ? matchedGroups : [];
+  return { single, groups, needsConfirmation: sizes.length > 0 && !single && !groups.length };
+}
+
+const cubicCentimeters = ({ length, width, height, unit }: NonNullable<InquiryAnalysis["dimensions"]>["value"]) =>
+  length * width * height * (unit === "in" ? 2.54 ** 3 : 1);
+
 function airChargeableWeight(
-  text: string, gross_weight: InquiryAnalysis["gross_weight"], pieces: InquiryAnalysis["pieces"],
-  dimensions: InquiryAnalysis["dimensions"], volume: InquiryAnalysis["volume"],
+  text: string, gross: InquiryAnalysis["gross_weight"], pieces: InquiryAnalysis["pieces"],
+  dimensions: InquiryAnalysis["dimensions"], volume: InquiryAnalysis["volume"], groupedVolume: ReturnType<typeof evidence<number>> | null,
 ): InquiryAnalysis["chargeable_weight_kg"] {
-  const declared = text.match(/\b(?:chargeable\s+weight|CW)\s*[:=]?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:kg|kilograms?)\b/i);
-  if (gross_weight && ((dimensions && pieces) || volume)) {
-    const kg = gross_weight.value.amount * (gross_weight.value.unit === "lb" ? 0.45359237 : 1);
-    const scale = dimensions?.value.unit === "in" ? 2.54 : 1;
-    const cubicCm = volume ? volume.value.amount * (volume.value.unit === "cft" ? 28316.846592 : 1000000)
-      : pieces!.value * dimensions!.value.length * dimensions!.value.width * dimensions!.value.height * scale ** 3;
-    const snippets = [gross_weight.evidence_text, ...(volume ? [volume.evidence_text] : [dimensions!.evidence_text, pieces!.evidence_text])];
+  const measured = volume
+    ? evidence(volume.value.amount * (volume.value.unit === "cft" ? 28316.846592 : 1000000), volume.evidence_text)
+    : groupedVolume;
+  if (gross && (measured || (dimensions && pieces))) {
+    const kg = gross.value.amount * (gross.value.unit === "lb" ? 0.45359237 : 1);
+    const cubicCm = measured?.value ?? pieces!.value * cubicCentimeters(dimensions!.value);
+    const snippets = [gross.evidence_text, ...(measured ? [measured.evidence_text] : [dimensions!.evidence_text, pieces!.evidence_text])];
     const starts = snippets.map((snippet) => text.indexOf(snippet));
     const end = Math.max(...snippets.map((snippet, index) => starts[index] + snippet.length));
     const cw = Math.ceil(Math.max(kg, cubicCm / 6000) * 100) / 100;
     return evidence(cw, text.slice(Math.min(...starts), end));
   }
+  const declared = text.match(/\b(?:chargeable\s+weight|CW)\s*[:=]?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:kg|kilograms?)\b/i);
   return fromMatch(declared, (match) => toNumber(match[1]));
 }
 
@@ -152,7 +192,7 @@ export function inquiryText(input: InquiryInput) {
 }
 
 export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): InquiryAnalysis {
-  const { pod, commodity, pieces, dimensions, container, cargo_ready_date, incoterm, isf_filer } = result;
+  const { pod, commodity, container, incoterm, isf_filer } = result;
   const conflict = transportConflict(input.body);
   const transport_mode = conflict ? null : result.transport_mode;
   const air = transport_mode?.value === "air";
@@ -160,12 +200,29 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
   const airports = air ? quotedAirOrigins(text) : null;
   const pol = airports?.first ?? result.pol;
   const originOptions = airports?.options;
+  const packing = packageSizes(text);
   const checkTotals = !!conflict || hasPackageMeasure(text);
-  const gross_weight = checkTotals ? reportedWeight(text) : result.gross_weight;
+  const gross_weight = checkTotals || packing.groups.length ? reportedWeight(text) : result.gross_weight;
   const volume = checkTotals ? reportedVolume(text) : result.volume;
-  let chargeable_weight_kg = result.chargeable_weight_kg;
-  if (conflict || (checkTotals && !gross_weight)) chargeable_weight_kg = null;
-  else if (checkTotals && air) chargeable_weight_kg = airChargeableWeight(inquiryText(input), gross_weight, pieces, dimensions, volume);
+  const dimension_groups = packing.groups.length ? packing.groups.map(({ field }) => field) : undefined;
+  const groupedPieces = dimension_groups?.reduce((sum, group) => sum + group.value.pieces, 0);
+  const firstGroup = packing.groups[0];
+  const lastGroup = packing.groups.at(-1);
+  const groupEvidence = firstGroup && lastGroup
+    ? text.slice(firstGroup.start, lastGroup.start + lastGroup.field.evidence_text.length) : "";
+  const independentCount = dimension_groups && [...text.matchAll(packageCount)].find((match) =>
+    packing.groups.every(({ start }) => start !== match.index));
+  const pieces = independentCount ? evidence(toCount(independentCount[1]), independentCount[0])
+    : groupedPieces ? evidence(groupedPieces, groupEvidence) : result.pieces;
+  const dimensions = dimension_groups || packing.needsConfirmation ? null : packing.single ?? result.dimensions;
+  const groupedVolume = dimension_groups && groupedPieces === pieces?.value
+    ? evidence(dimension_groups.reduce((sum, { value }) => sum + value.pieces * cubicCentimeters(value), 0), groupEvidence)
+    : null;
+  const assessWeight = air && (checkTotals || dimension_groups || packing.needsConfirmation || !result.chargeable_weight_kg);
+  const chargeable_weight_kg = conflict || (checkTotals && !gross_weight) ? null
+    : assessWeight ? airChargeableWeight(inquiryText(input), gross_weight, pieces, dimensions, volume, groupedVolume)
+    : result.chargeable_weight_kg;
+  const cargo_ready_date = textEvidence(text.match(readyDatePattern)) ?? result.cargo_ready_date;
   const bodyCargo = cargoMentions(input.body);
   const subject = input.subject ?? "";
   const subjectCargo = cargoMentions(subject);
@@ -186,10 +243,10 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
   const numericDate = dateEvidence.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
   const first = Number(numericDate?.[1]);
   const second = Number(numericDate?.[2]);
-  const ambiguousFormat = first <= 12 && second <= 12 && first !== second;
+  const ambiguousFormat = first > 0 && second > 0 && first <= 12 && second <= 12 && first !== second;
   const ambiguousDate = cargo_ready_date && (numericDate
     ? ambiguousFormat || numericDate[3]?.length !== 4
-    : !/\b\d{4}\b/.test(dateEvidence));
+    : /^(?:early|mid|late|next)\b/i.test(cargo_ready_date.value) || !/\b\d{4}\b/.test(dateEvidence));
   const usOcean = ocean && pod?.value.some((code) => code.startsWith("US"));
   const sentences = input.body.split(/(?<=[.!?])\s+|\r?\n/);
   const requestedSchedule = sentences.find((sentence) => /\brequested (?:departure|arrival|sailing)\b/i.test(sentence));
@@ -202,12 +259,13 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     ? sentences.find((line) => line.includes(gross_weight.evidence_text) && line.includes(volume.evidence_text))
     : undefined;
   const imperial = [gross_weight?.value.unit === "lb" && gross_weight.evidence_text,
-    dimensions?.value.unit === "in" && dimensions.evidence_text, volume?.value.unit === "cft" && volume.evidence_text]
+    dimensions?.value.unit === "in" && dimensions.evidence_text,
+    dimension_groups?.find(({ value }) => value.unit === "in")?.evidence_text, volume?.value.unit === "cft" && volume.evidence_text]
     .find((value): value is string => typeof value === "string");
   const checks: [boolean | null | undefined, InquiryMissingField][] = [
     [!transport_mode, "运输方式"], [!pol, "起运港／机场"], [!pod, "目的港／机场"], [!commodity, "品名"],
-    [!pieces, "件数"], [!gross_weight, "总毛重及单位"], [(air || !!conflict) && !dimensions, "单件尺寸及单位"],
-    [!air && !volume && !dimensions, "体积"], [ocean && !container, "箱型与箱量"],
+    [!pieces, "件数"], [!gross_weight, "总毛重及单位"], [(air || !!conflict) && !dimensions && !groupedVolume, "单件尺寸及单位"],
+    [!air && !volume && !dimensions && !groupedVolume, "体积"], [ocean && !container, "箱型与箱量"],
     [!cargo_ready_date || ambiguousDate || !!hasPastSchedule, "明确的货好日"], [!incoterm, "贸易条款及交接地点"],
     [missingSpecialCargo && (air || !!fccEvidence), "无线、锂电池及磁性属性"], [usOcean && !isf_filer, "ISF 申报责任方"],
   ];
@@ -257,7 +315,7 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     code: "isf", message: "核对 ISF 10+2 的 ISF Importer 与申报代理，一般货物应在境外装船前 24 小时提交主要数据。",
     evidence_text: isf_filer?.evidence_text ?? pod?.evidence_text ?? null,
   });
-  return { ...result, transport_mode, pol, gross_weight, volume, chargeable_weight_kg, special_cargo, missing_fields, warnings };
+  return { ...result, transport_mode, pol, pieces, dimensions, dimension_groups, gross_weight, volume, chargeable_weight_kg, cargo_ready_date, special_cargo, missing_fields, warnings };
 }
 
 export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
@@ -278,22 +336,13 @@ export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
     : commodity && /\b(?:routers?|network(?:ing)? switches)\b/i.test(commodity.value) ?
       evidence(["851762"], commodity.evidence_text) : null;
   const pieces = /\b(?:the )?(?:two|three|four|several) groups\b/i.test(input.body) ? null
-    : fromMatch(text.match(new RegExp("\\b(" + countPattern + ")\\s*(?:cartons?|ctns?|pieces?|pcs|crates?|packages?|pallets?|pkgs?)\\b", "i")), (m) => toCount(m[1]));
+    : fromMatch(text.match(new RegExp(packageCount.source, "i")), (m) => toCount(m[1]));
   const gross_weight = reportedWeight(text);
-  const sizes = [...text.matchAll(/\b(\d[\d,]*(?:\.\d+)?)\s*[×x*]\s*(\d[\d,]*(?:\.\d+)?)\s*[×x*]\s*(\d[\d,]*(?:\.\d+)?)\s*(cm|centimeters?|m(?:eters?)?|in(?:ches)?|")(?=\s|[.,;)]|$)/gi)];
-  const dimensions = fromMatch(sizes.every((size) => size[0] === sizes[0]?.[0]) ? sizes[0] ?? null : null, (m) => {
-    const scale = /^m/i.test(m[4]) ? 100 : 1;
-    return {
-      length: toNumber(m[1]) * scale, width: toNumber(m[2]) * scale, height: toNumber(m[3]) * scale,
-      unit: /^[cm]/i.test(m[4]) ? "cm" as const : "in" as const,
-    };
-  });
   const volume = reportedVolume(text);
   const container = fromMatch(box, (m) => ({
     quantity: toCount(m[1]),
     unit_type: m[2].replace(/[\s'’]/g, "").toUpperCase().replace(/HC$/, "HQ").replace(/(?:DV|DC)$/, "GP"),
   }));
-  const cargo_ready_date = textEvidence(text.match(/\b(?:cargo[- ]ready(?: date)?|ready|available)(?:\s+(?:on|by|is|in)|\s*[:=])?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|next\s+(?:week|month|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|(?:early|mid|late)[ -]+(?:January|February|March|April|May|June|July|August|September|October|November|December)|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?(?:\s+\d{4})?)\b/i));
   const incoterm = fromMatch(text.match(/\b(?:EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i), (m) => m[0].toUpperCase());
   const specifiedService = input.body.match(/\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+(?:flight|sailing)\b/i);
   const urgency = textEvidence(specifiedService
@@ -303,11 +352,9 @@ export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
     ?? (ocean && !box ? text.match(/\b(?:20|40|45)\s*['’]?\s*(?:HQ|HC|GP|DC|DV|RF|RH|OT|FR)\b/i) : null));
   const customer = input.from ? evidence(input.from, input.from) : textEvidence(input.body.match(/^From:[ \t]*(.+)$/im));
 
-  const chargeable_weight_kg = isAir ? airChargeableWeight(text, gross_weight, pieces, dimensions, volume) : null;
-
   return completeInquiry(input, {
-    transport_mode, pol, pod, customer, commodity, hs6_candidates, pieces, gross_weight, dimensions, volume, container,
-    chargeable_weight_kg, cargo_ready_date, incoterm, urgency, isf_filer, special_cargo: null, additional_requirements,
+    transport_mode, pol, pod, customer, commodity, hs6_candidates, pieces, gross_weight, dimensions: null, volume, container,
+    chargeable_weight_kg: null, cargo_ready_date: null, incoterm, urgency, isf_filer, special_cargo: null, additional_requirements,
     missing_fields: [], warnings: [],
   });
 }

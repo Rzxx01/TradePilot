@@ -11,14 +11,14 @@ const responseSchema = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
 });
 const replyPrioritySchema = z.enum(replyPriorities).nullable();
-const modelSchema = InquiryAnalysisSchema.extend({ reply_priority: replyPrioritySchema });
+const modelSchema = InquiryAnalysisSchema.omit({ dimension_groups: true }).extend({ reply_priority: replyPrioritySchema });
 const { $schema: _schemaDialect, ...replyJson } = z.toJSONSchema(modelSchema, { unrepresentable: "any" });
 
 function groundFields(analysis: InquiryAnalysis, input: InquiryInput) {
   const text = inquiryText(input);
   const grounded = { ...analysis };
   for (const key of Object.keys(grounded) as (keyof InquiryAnalysis)[]) {
-    if (key === "missing_fields" || key === "warnings") continue;
+    if (key === "missing_fields" || key === "warnings" || key === "dimension_groups") continue;
     const field = grounded[key];
     if (field && (!text.includes(field.evidence_text) || !InquiryAnalysisSchema.shape[key].safeParse(field).success)) {
       Object.assign(grounded, { [key]: null });

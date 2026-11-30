@@ -28,8 +28,11 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   const warningCodes = new Set(analysis.warnings.map(({ code }) => code));
   const transportConflict = warningCodes.has("transport_conflict");
   const originOptions = warningCodes.has("origin_options");
-  const reportedDate = analysis.warnings.find(({ code }) => code === "ambiguous_date")?.evidence_text
-    ?.match(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/)?.[0];
+  const dateEvidence = analysis.warnings.find(({ code }) => code === "ambiguous_date")?.evidence_text;
+  const reportedDate = dateEvidence?.match(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/)?.[0];
+  const period = analysis.cargo_ready_date?.value;
+  const reportedPeriod = dateEvidence && period && /^(?:early|mid|late|next)[ -]+[a-z]+\.?(?:,? \d{4})?$/i.test(period) && dateEvidence.includes(period)
+    ? period : null;
   const cargo = cargoMentions(analysis.special_cargo?.value ?? "");
   const reportedBox = analysis.additional_requirements?.value
     .match(/^(?:20|40|45)\s*['’]?\s*(?:HQ|HC|GP|DC|DV|RF|RH|OT|FR)$/i)?.[0];
@@ -61,6 +64,11 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
         `Could you confirm the full cargo-ready date for ${reportedDate}, including the year (YYYY-MM-DD)?`,
         `请将原文中的 ${reportedDate} 写成 YYYY-MM-DD，确认月、日及年份。`,
       ]);
+    } else if (field === "明确的货好日" && reportedPeriod) {
+      followUps.push([
+        `Could you confirm the exact cargo-ready date for “${reportedPeriod}”, including the year (YYYY-MM-DD)?`,
+        `请将原文中的“${reportedPeriod}”确认到具体日期（YYYY-MM-DD，含年份）。`,
+      ]);
     } else if (field === "箱型与箱量" && reportedBox) {
       followUps.push(["How many " + reportedBox + " containers are required?", "请确认需要多少个 " + reportedBox + " 柜。"]);
     } else if (field === "无线、锂电池及磁性属性" && cargo.some(({ kind }) => kind === "wireless")) {
@@ -80,7 +88,8 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   }
   const imperialUnits = [
     analysis.gross_weight?.value.unit === "lb" ? ["gross weight in lb", "总毛重以 lb 计"] : null,
-    analysis.dimensions?.value.unit === "in" ? ["package dimensions in inches", "单件尺寸以英寸计"] : null,
+    analysis.dimensions?.value.unit === "in" || analysis.dimension_groups?.some(({ value }) => value.unit === "in")
+      ? ["package dimensions in inches", "单件尺寸以英寸计"] : null,
     analysis.volume?.value.unit === "cft" ? ["total volume in cubic feet", "总体积以立方英尺计"] : null,
   ].filter((unit) => unit !== null);
   if (imperialUnits.length) {

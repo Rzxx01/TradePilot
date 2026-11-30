@@ -101,6 +101,70 @@ test("transit airports stay distinct from alternative departure airports", () =>
   assert.deepEqual(alternative.warnings.find(({ code }) => code === "origin_options")?.evidence_text, "SZX or CAN");
 });
 
+test("readiness text retains pickup dates and asks for a full date in both drafts", () => {
+  const input = { body: "Ocean freight from Yantian to Los Angeles in 1x20GP. The shipment will be ready for pickup on 05/06." };
+  const analysis = analyzeLocally(input);
+  const ready = { value: "05/06", evidence_text: "ready for pickup on 05/06" };
+  assert.deepEqual(analysis.cargo_ready_date, ready);
+  assert.deepEqual(completeInquiry(input, { ...analysis, cargo_ready_date: null }).cargo_ready_date, ready);
+  const warning = analysis.warnings.find(({ code }) => code === "ambiguous_date");
+  assert.equal(warning?.evidence_text, ready.evidence_text);
+  const draft = draftInquiryReply(analysis);
+  assert.match(draft.en, /05\/06.*May 6 or June 5.*YYYY-MM-DD/);
+  assert.match(draft.zh, /05\/06.*5 月 6 日.*6 月 5 日.*YYYY-MM-DD/);
+});
+
+test("approximate cargo-ready periods retain evidence and are quoted in the follow-up", () => {
+  for (const [clause, date] of [
+    ["ready mid-January", "mid-January"], ["ready in early July", "early July"],
+    ["ready late September 2027", "late September 2027"], ["cargo ready next week", "next week"],
+  ]) {
+    const analysis = analyzeLocally({ body: "The shipment will be " + clause + "." });
+    assert.deepEqual(analysis.cargo_ready_date, { value: date, evidence_text: clause });
+    assert.equal(analysis.warnings.find(({ code }) => code === "ambiguous_date")?.evidence_text, clause);
+    assert.ok(draftInquiryReply(analysis).en.includes("“" + date + "”"));
+    assert.ok(draftInquiryReply(analysis).zh.includes("“" + date + "”"));
+  }
+  assert.equal(analyzeLocally(getSample("A1-US-03")).cargo_ready_date?.value, "early July");
+});
+
+test("air freight sums carton groups with their own dimensions and evidence", () => {
+  const sizes = "The packing list shows 4 cartons at 20 x 16 x 12 inches each and 2 cartons at 30 x 22 x 18 inches each.";
+  const input = { body: "Air freight from HKG to JFK. 6 cartons, total gross weight 110 lb. " + sizes + " Cargo ready 2027-01-15." };
+  const local = InquiryAnalysisSchema.parse(analyzeLocally(input));
+  const model = completeInquiry(input, {
+    ...local, dimensions: { value: { length: 20, width: 16, height: 12, unit: "in" }, evidence_text: "20 x 16 x 12 inches" },
+    chargeable_weight_kg: { value: 62.93, evidence_text: "20 x 16 x 12 inches" },
+  });
+  for (const analysis of [local, model]) {
+    assert.deepEqual(analysis.pieces, { value: 6, evidence_text: "6 cartons" });
+    assert.deepEqual(analysis.dimension_groups, [
+      { value: { pieces: 4, length: 20, width: 16, height: 12, unit: "in" }, evidence_text: "4 cartons at 20 x 16 x 12 inches each" },
+      { value: { pieces: 2, length: 30, width: 22, height: 18, unit: "in" }, evidence_text: "2 cartons at 30 x 22 x 18 inches each" },
+    ]);
+    assert.equal(analysis.dimensions, null);
+    assert.equal(analysis.chargeable_weight_kg?.value, 106.85);
+    assert.ok(input.body.includes(analysis.chargeable_weight_kg!.evidence_text));
+    assert.ok(analysis.dimension_groups!.every(({ evidence_text }) => analysis.chargeable_weight_kg!.evidence_text.includes(evidence_text)));
+    assert.ok(!analysis.warnings.some(({ code }) => code === "ambiguous_date"));
+    assert.ok(!analysis.missing_fields.includes("单件尺寸及单位"));
+    assert.match(draftInquiryReply(analysis).en, /package dimensions in inches/);
+  }
+  const groupOnly = analyzeLocally({ body: input.body.replace("6 cartons, total", "Total") });
+  assert.equal(groupOnly.pieces?.value, 6);
+  assert.equal(groupOnly.chargeable_weight_kg?.value, 106.85);
+
+  const mismatch = analyzeLocally({ body: input.body.replace("6 cartons", "7 cartons") });
+  assert.equal(mismatch.pieces?.value, 7);
+  assert.equal(mismatch.dimension_groups?.length, 2);
+  assert.equal(mismatch.chargeable_weight_kg, null);
+  assert.ok(mismatch.missing_fields.includes("单件尺寸及单位"));
+
+  const missingUnit = analyzeLocally({ body: input.body.replace("12 inches each", "12 each") });
+  assert.equal(missingUnit.chargeable_weight_kg, null);
+  assert.ok(missingUnit.missing_fields.includes("单件尺寸及单位"));
+});
+
 test("known locations and an uncounted container do not imply a confirmed equipment quantity", () => {
   const ocean = analyzeLocally({ body: "From HKG to Seattle, please quote by sea." });
   assert.equal(ocean.transport_mode?.value, "ocean");
