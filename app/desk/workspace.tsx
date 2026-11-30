@@ -5,7 +5,7 @@ import { ArrowRight, BookOpen, Copy, ExternalLink, FileSearch, Inbox, Plane, Sca
 import { useRef, useState } from "react";
 import { Badge, Button, Card, Textarea } from "@/components/ui";
 import { getActiveExternalRoutes, useLocalAssets } from "@/lib/local-store";
-import { draftInquiryReply } from "@/lib/rules/inquiry-reply";
+import type { draftInquiryReply } from "@/lib/rules/inquiry-reply";
 import { reportMode, type RunMode } from "@/lib/run-mode";
 import type { InquiryAnalysis, InquirySample, KnowledgeCard, RiskCheck, RouteProduct, ZhihuRef } from "@/shared/schema";
 import styles from "./workspace.module.css";
@@ -16,18 +16,21 @@ const fieldNames = {
   volume: "总体积", container: "箱型与箱量", chargeable_weight_kg: "计费重 CW", cargo_ready_date: "货好日",
   incoterm: "贸易条款", urgency: "时效诉求", isf_filer: "ISF 申报方", special_cargo: "特殊货属性",
   additional_requirements: "附加要求",
-} satisfies Record<Exclude<keyof InquiryAnalysis, "missing_fields" | "warnings">, string>;
+} satisfies Record<Exclude<keyof InquiryAnalysis, "missing_fields" | "warnings" | "dimension_groups">, string>;
 
 const warningNames = {
   ambiguous_date: "货好日歧义", imperial_units: "英制单位", fcc: "FCC 无线核验",
   air_chargeable_weight: "空运计费重 1:167", battery_magnetism: "UN38.3 与磁检", isf: "ISF 10+2",
+  transport_conflict: "运输方式冲突", origin_options: "多个起运机场",
+  packing_confirmation: "件重尺待复核", past_schedule: "拟订船期已过期",
 };
 const riskNames = {
   free_mail_impersonation: "免费邮箱身份核验", reply_to_mismatch: "Reply-To 域名不同",
   suspicious_link: "可疑外链", payment_change_pressure: "收款账户变更",
 };
 const todayInChina = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
-type AnalysisResult = { mode: RunMode; analysis: InquiryAnalysis; risk: RiskCheck };
+type ReplyDraft = ReturnType<typeof draftInquiryReply>;
+type AnalysisResult = { mode: RunMode; analysis: InquiryAnalysis; risk: RiskCheck; draft: ReplyDraft };
 
 function emailText(sample?: InquirySample) {
   return sample ? [
@@ -55,7 +58,7 @@ function eligibleRoutes(routes: RouteProduct[], analysis: InquiryAnalysis, desti
   return routes.filter((route) => {
     if (route.transport_mode !== mode || route.pol !== analysis.pol?.value || route.pod !== destination
       || route.valid_until < today || route.cut_off < ready) return false;
-    if (mode === "ocean") return !requiredUnit || requiredUnit === route.unit_type;
+    if (mode === "ocean") return requiredUnit === route.unit_type;
     const threshold = route.unit_type.match(/^\+(\d+)kg$/i)?.[1];
     return !threshold || (weight !== undefined && weight >= Number(threshold));
   }).sort((a, b) => {
@@ -86,7 +89,7 @@ export function DeskWorkspace({ inquiries, products, cards }: {
   const [sampleId, setSampleId] = useState(inquiries[0]?.id ?? "");
   const [text, setText] = useState(emailText(inquiries[0]));
   const [result, setResult] = useState<AnalysisResult | null>(null);
-  const [draft, setDraft] = useState<ReturnType<typeof draftInquiryReply> | null>(null);
+  const [draft, setDraft] = useState<ReplyDraft | null>(null);
   const [copyStatus, setCopyStatus] = useState("");
   const englishDraft = useRef<HTMLTextAreaElement>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -99,6 +102,8 @@ export function DeskWorkspace({ inquiries, products, cards }: {
   const allRoutes = [...products, ...getActiveExternalRoutes(externalRoutes)];
   const analysis = result?.analysis;
   const destinations = analysis?.pod?.value ?? [];
+  const routeNeedsConfirmation = analysis?.warnings.some(({ code }) => code === "transport_conflict" || code === "origin_options");
+  const missingContainer = analysis?.transport_mode?.value === "ocean" && !analysis.container;
   const pricePressure = /(?:another|competing|other) (?:forwarder|broker)|match (?:their|the) rate|beat (?:their|the)/i.test(text);
   const oceanBackup = analysis?.transport_mode?.value === "air" && /\bocean option\b/i.test(text)
     ? products.filter((route) => route.transport_mode === "ocean" && route.pod === "USLAX"
@@ -129,7 +134,7 @@ export function DeskWorkspace({ inquiries, products, cards }: {
       const data: AnalysisResult = await response.json();
       reportMode("llm", data.mode);
       setResult(data);
-      setDraft(draftInquiryReply(data.analysis));
+      setDraft(data.draft);
       setCopyStatus("");
     } catch {
       setError("解析未完成，请重试。");
@@ -204,6 +209,13 @@ export function DeskWorkspace({ inquiries, products, cards }: {
             <>
               <dl className={styles.fields}>
                 {(Object.keys(fieldNames) as (keyof typeof fieldNames)[]).map((key) => {
+                  if (key === "dimensions" && analysis.dimension_groups) {
+                    return analysis.dimension_groups.map(({ value, evidence_text }, index) => (
+                      <div key={"dimension-group-" + index}><dt>箱规分组 {index + 1}</dt><dd>
+                        <details><summary>{value.pieces} 件 · {displayValue(value, "dimensions")}</summary><mark lang="en">{evidence_text}</mark></details>
+                      </dd></div>
+                    ));
+                  }
                   const field = analysis[key];
                   if (!field) return null;
                   return <div key={key}><dt>{fieldNames[key]}</dt><dd>
@@ -258,7 +270,9 @@ export function DeskWorkspace({ inquiries, products, cards }: {
           <div className="panel-heading"><h2><Ship size={17} />航线资源</h2><Link href="/hub" className="inline-action">查看资源库 <ArrowRight size={13} /></Link></div>
           {!analysis && <ul className={styles.routeList}>{products.slice(0, 2).map((product) => <RouteLine key={product.id} product={product} />)}</ul>}
           {analysis && !destinations.length && <p className="section-body muted">确认起讫地后可查询航线。</p>}
-          {analysis && destinations.map((destination) => {
+          {routeNeedsConfirmation && <p className="section-body muted">请先核对运输方式或按起运机场分别核价。</p>}
+          {missingContainer && <p className="section-body muted">请先确认箱型与箱量。</p>}
+          {analysis && !routeNeedsConfirmation && !missingContainer && destinations.map((destination) => {
             const candidates = eligibleRoutes(allRoutes, analysis, destination);
             const tier = candidates[0]?.resource_tier;
             const mode = !candidates.length ? "外部供应商整合模式"
