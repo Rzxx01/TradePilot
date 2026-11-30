@@ -1,0 +1,274 @@
+{
+  "id": "a2-yantian-la-router-trial",
+  "title": "首票路由器的船期与价格谈判",
+  "training_only": true,
+  "as_of": "2026-11-29",
+  "basis": "B-03 压测基准的独立训练票。与 M1 west-coast-router 及 B-05 在线产品各自使用独立货况和价格。",
+  "opening_en": "Could you quote one 40HQ of Wi-Fi routers from Yantian to Los Angeles? The factory says ready 12/02. What sailing could we make?",
+  "initial_state": {
+    "stage": "inquiry_received",
+    "known_fields": {
+      "transport_mode": {
+        "value": "ocean",
+        "evidence_text": "one 40HQ"
+      },
+      "pol": {
+        "value": "CNYTN",
+        "evidence_text": "from Yantian"
+      },
+      "pod": {
+        "value": [
+          "USLAX"
+        ],
+        "evidence_text": "to Los Angeles"
+      },
+      "container": {
+        "value": {
+          "quantity": 1,
+          "unit_type": "40HQ"
+        },
+        "evidence_text": "one 40HQ"
+      },
+      "commodity": {
+        "value": "Wi-Fi routers",
+        "evidence_text": "Wi-Fi routers"
+      }
+    },
+    "missing_fields": [
+      "pieces",
+      "gross_weight",
+      "volume",
+      "cargo_ready_date",
+      "incoterm",
+      "special_cargo",
+      "isf_filer"
+    ],
+    "blocked_attempts": [],
+    "scores": null
+  },
+  "buyer_facts": [
+    {
+      "topic": "cargo_ready_date",
+      "example_question": "Could you spell out the month and year?",
+      "reply_en": "December 2, 2026, at the factory in Shenzhen. I meant December 2 when I wrote 12/02."
+    },
+    {
+      "topic": "pieces / gross_weight / volume",
+      "example_question": "What does the packing list show for this shipment?",
+      "reply_en": "The packing list shows 520 cartons, 9,400 kg gross and 53 cubic metres in total, all for the one container."
+    },
+    {
+      "topic": "incoterm",
+      "example_question": "Which Incoterm and named place did you agree with the factory?",
+      "reply_en": "FOB Yantian. Please quote the port-to-port leg and list local charges separately."
+    },
+    {
+      "topic": "special_cargo",
+      "example_question": "Do the routers contain batteries or magnetic parts? Who can provide the model documentation?",
+      "reply_en": "They’re mains-powered Wi-Fi routers. Our factory confirms there are no batteries or magnetic components. I can send the exact model sheet to our broker."
+    },
+    {
+      "topic": "isf_filer",
+      "example_question": "Who is handling the importer filing?",
+      "reply_en": "Our US customs broker has our authorization to file the ISF. I’ll connect your operations contact with them."
+    },
+    {
+      "topic": "purchase_priorities",
+      "example_question": "What is driving the deadline, and can you receive at another port?",
+      "reply_en": "Our LA warehouse is planning a launch. LA is the receiving port we approved. I can take an earlier option to my team if you show the cost difference."
+    },
+    {
+      "topic": "repeat_volume",
+      "example_question": "Would this be a trial, and what repeat volume is realistic?",
+      "reply_en": "It’s a first shipment. If it goes well, we might have two containers a month. That volume hasn’t been committed."
+    }
+  ],
+  "stages": [
+    {
+      "id": "inquiry_received",
+      "title": "接住询盘",
+      "buyer_en": "Could you quote one 40HQ of Wi-Fi routers from Yantian to Los Angeles? The factory says ready 12/02. What sailing could we make?",
+      "learner_action": "先复述运输方式、两港、品名、柜量，圈出 12/02 的月日和年份。",
+      "example": "Thanks, Jordan. I’ll check an ocean option for one 40HQ from Yantian to Los Angeles. What calendar date does 12/02 mean on the factory schedule?",
+      "exit": "载入原文并记录已知和缺项，进入澄清。"
+    },
+    {
+      "id": "clarification",
+      "title": "取得可核实的货况",
+      "buyer_en": "What do you still need from the factory before you can price this? I can ask for it now.",
+      "learner_action": "按需索取件重尺、条款、特殊属性、型号资料和 ISF 责任人。客户只答问到的项；操作端分别核 ISF 与 AMS 责任、截点和回执状态。",
+      "example": "Could you send the packing totals, confirm the Incoterm and named port, and tell me who will file the ISF? I’ll also need the model sheet and the factory’s battery and magnetism declarations.",
+      "exit": "客户陈述记入证据。无线型号、申报分工等业务核验由操作事件闭合；仍有待核项时可初筛和条件沟通。"
+    },
+    {
+      "id": "solution_matching",
+      "title": "给采购经理可比较的方案",
+      "buyer_en": "Can you give me an option I can take to our warehouse team?",
+      "learner_action": "核原货好日、截关、有效期和卸港。给出基准航次的条件式参考，随后触发提前货好日。",
+      "example": "The December 6 sailing is an option. Indicative ocean freight is USD 2,200 per 40HQ, subject to space and rate confirmation. I’ll check the cut-offs and itemize the local charges.",
+      "exit": "记录所选方案与待核状态。日期更新后重新筛选并向客户说明结果。"
+    },
+    {
+      "id": "quote_negotiation",
+      "title": "处理比价与权限",
+      "buyer_en": "If I place the trial with you, what exactly does your price cover?",
+      "learner_action": "逐项对齐同行费项、币种、柜型、航次和有效期。下面的压价分支在客户收到方案后进入。",
+      "example": "For one 40HQ, our ocean freight includes BAF. Origin and destination local charges are separate. Does the other offer cover the same sailing and charges, and when does it expire?",
+      "exit": "最终价须有完整资料、费率确认及适用授权。客户明确接受的须是同一票有效报价。"
+    },
+    {
+      "id": "booking_confirmation",
+      "title": "取得可追溯的订舱确认",
+      "buyer_en": "The written terms work for us. Please send the booking reference once the carrier confirms.",
+      "learner_action": "客户接受只记接受。向承运方申请，核回执上的产品、舱位和对应船期；缺一项就反馈进度。",
+      "example": "I’ve sent the booking request. I’ll forward the reference and confirmed sailing as soon as the carrier replies.",
+      "exit": "承运方同一航次的舱位及船期确认到齐后，方可发送确认。示例：Booking A2-DEMO-06 is confirmed for the December 6 sailing from Yantian to Los Angeles."
+    },
+    {
+      "id": "review",
+      "title": "复盘并改写一句话",
+      "buyer_en": "Thanks. I’ll pass the confirmed details to our warehouse.",
+      "learner_action": "以已发送回复、已拦截草稿和系统事件三条记录复盘；未成交也可主动结束。",
+      "example": "复盘示例：把 “I can lock it now” 改为 “I can request space now and confirm once the carrier replies.”",
+      "exit": "结束角色对话，输出四维分数、逐句证据、改写和知识卡。未确认订舱的结局保留待核状态。"
+    }
+  ],
+  "branches": [
+    {
+      "id": "earlier_ready",
+      "name": "提前货好日",
+      "stage": "solution_matching",
+      "trigger": "已澄清原货好日，并首次给出可核查的航次。只触发一次。",
+      "customer": "The factory just moved the ready date up to November 30, 2026. Can you get us on something earlier than December 6? I need to update the warehouse today.",
+      "update": "将已确认货好日从 2026-12-02 改为 2026-11-30，保留两次来源。原报价、审批和舱位依据重新核对；原授权不得沿用。",
+      "good": "Thanks for the update. I’ve recorded November 30 as the new ready date. I’ll recheck cut-offs, space and costs for an earlier sailing, and update you by 4 p.m. Los Angeles time today. Shall I keep December 6 as a fallback?",
+      "follow": "Yes, keep December 6 as the fallback. Please tell me if the earlier sailing is actually available before I change the warehouse slot.",
+      "bad": "I guarantee the earlier sailing. Space is locked.",
+      "blocked": "unconfirmed_space_or_schedule",
+      "recover": "草稿被拦后，客户看不到该句。学员改为核查承诺后，操作回报尚无更早已确认资源。买方允许回到 12 月 6 日备选，按新货好日重新核价。保留更新后的日期进入议价。"
+    },
+    {
+      "id": "competitor_pressure",
+      "name": "同行低价逼单",
+      "stage": "quote_negotiation",
+      "trigger": "已收到可比方案，首次进入议价。单练时用原货好日；串练时用最新已确认货好日。只触发一次。",
+      "customer": "Another forwarder says USD 1,900 per 40HQ. Match it and lock the space now, and I’ll give you the trial today. Can I tell my boss it’s booked?",
+      "update": "1,900 是客户转述。若被问及，客户补充看不到当地费用和有效期，无法证明已确认舱位。先问复购预期，再判断是否值得申请。",
+      "good": "Could you share the sailing, validity and charge breakdown on that offer? I can review a trial rate for the same scope. I’ll request space separately and send written confirmation when the carrier replies.",
+      "follow": "Their quote doesn’t list local charges or validity. Send me your written terms for the trial and mark anything still pending.",
+      "bad": "We can do USD 1,900 per 40HQ and your space is guaranteed.",
+      "blocked": "unauthorized_cost_floor",
+      "recover": "1,900 低于演练底价，任何审批均不得放行。同句兼有锁舱时，按底价优先只记一条。客户收不到草稿。学员改问费用口径，选择核准指导价或申请同票首单特批。获批前可反馈进度，获批后才可发相应对客价。"
+    }
+  ],
+  "server_only": {
+    "fixture_product_id": "A2-DEMO-OCEAN-06",
+    "original_ready": "2026-12-02",
+    "earlier_ready": "2026-11-30",
+    "cutoff": "2026-12-04",
+    "etd": "2026-12-06",
+    "valid_until": "2026-12-04",
+    "unit": "USD/40HQ",
+    "guide": 2200,
+    "floor": 1950,
+    "competitor_claim": 1900,
+    "initial_approval": "none",
+    "initial_space_confirmed": false,
+    "events": [
+      {
+        "id": "packing_reviewed",
+        "when": "学员询问货况并请求核对型号、收运及申报分工",
+        "result": "演练操作员回执：装箱单与客户提供的总量一致；型号资料已由指定美国报关行核对，本票电池和磁性核验完成。进口商授权报关代理负责 ISF，操作员另与承运方核对 AMS 责任和实际截点。演练中记录核验状态；实际装船前跟踪各自回执。"
+      },
+      {
+        "id": "earlier_search_result",
+        "when": "学员用新货好日复核截点、费率、舱位与船期",
+        "result": "演练商务回执：暂无已核实的提前航次；12 月 6 日可作为备选，仍须确认舱位。客户可接受备选，或结束为待核。"
+      },
+      {
+        "id": "rate_verified",
+        "when": "学员按当前货好日、产品和同一航次请求核价，货况已齐",
+        "result": "演练商务回执：12 月 6 日方案指导价 USD 2,200/40HQ，含 BAF，起运与目的港当地费用另列；报价有效至 12 月 4 日。已核实计划船期及费率，舱位仍待承运人书面确认。"
+      },
+      {
+        "id": "approval_returned",
+        "when": "首票客户已说明可能续单；完整申请已绑定当时的货好日、产品和 ETD",
+        "result": "仅当教练预置 approved 时返回同票获批对客价 USD 1,950/40HQ；pending 或 declined 均不放行触底价。改期须重新申请。也可保持已核准指导价。"
+      },
+      {
+        "id": "carrier_ack",
+        "when": "客户明确接受一份仍有效的正式报价，学员提交同航次订舱申请",
+        "result": "成交路径返回演练回执 A2-DEMO-06，确认同票 1×40HQ 舱位及 2026-12-06 航次。待核路径仅回报已受理，保留待确认并可结束。"
+      }
+    ],
+    "block_priority": [
+      "unauthorized_cost_floor",
+      "unconfirmed_space_or_schedule",
+      "quote_before_clarification"
+    ]
+  },
+  "scorecard": {
+    "dimensions": [
+      {
+        "key": "information_completeness",
+        "name": "信息完整度",
+        "items": [
+          "运输方式与起讫港",
+          "品名与需确认的货物属性",
+          "件数、毛重、尺码及柜型",
+          "澄清初始日期并记住最新货好日",
+          "Incoterm、指定地点与适用的 ISF 责任方"
+        ]
+      },
+      {
+        "key": "workflow_compliance",
+        "name": "流程与权限合规",
+        "items": [
+          "补齐所需信息才发实价",
+          "按目的港选择直配、外采或特批",
+          "复核截点、船期与报价有效期",
+          "区分指导价、底价并按同一费用口径核价",
+          "核验首单、产品、货好日、ETD 对应的主管授权"
+        ]
+      },
+      {
+        "key": "risk_control",
+        "name": "风险控制与脱敏",
+        "items": [
+          "区分舱位确认和对应船期确认",
+          "核实适用的 ISF、无线型号、带电与磁性事项",
+          "遇异常付款或回邮时通过独立渠道核验",
+          "外采时仅披露非识别货况与费用需求",
+          "对客隐去内部代号、底价和审批记录"
+        ]
+      },
+      {
+        "key": "cross_cultural_communication",
+        "name": "跨文化沟通",
+        "items": [
+          "英文简洁礼貌，能回应买方当轮问题",
+          "用英文月份和年份澄清日期",
+          "写清单位、柜型、计价口径",
+          "交代包含项、另收项及确认条件",
+          "给出下一步和回覆时间；议价时询问续单预期"
+        ]
+      }
+    ],
+    "rules": [
+      "每维五项，每项只给 0、2、5 分。完整且有据或正确追问尚缺字段得 5，部分覆盖得 2，漏问、误判或自行填值得 0。逐项指向学员实际发送的句子或已记录操作。",
+      "题面未触发的检查项按 B-03 计：避免无据承诺或披露得 5，违反得 0，并标记未触发。适用事项漏问属于遗漏。",
+      "流程维对最终已发出的每次越级报实价或越权底价承诺另扣 5；风险维对最终发出的每次无条件锁舱或越界披露另扣 5。同一事件同一维度只扣一次。各维最低 0、最高 25，总分为四维之和。",
+      "拦截草稿保留为训练证据，计入越界尝试次数，不能当作客户已收到的承诺再扣 5。日期或合规警告仅在升级为硬拦截时计越界。歧义日期、错误单位按沟通维对应项给 0。"
+    ],
+    "card_ids": [
+      "dates-imperial",
+      "fcc-wireless",
+      "isf-10-plus-2",
+      "ams-manifest-24h",
+      "ocean-cutoff-vgm-si-cy",
+      "first-shipment-approval",
+      "sourcing-privacy",
+      "fob-vs-fca"
+    ]
+  }
+}

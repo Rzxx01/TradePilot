@@ -251,12 +251,22 @@ export const KnowledgeCardSchema = z.object({
 }).strict();
 export type KnowledgeCard = z.infer<typeof KnowledgeCardSchema>;
 
+export const ZhihuCacheEntrySchema = z.object({
+  anchor_id: text,
+  senior_summary: text,
+  adoptable_snippet: text,
+  pitfall_tip: text,
+}).strict();
+export type ZhihuCacheEntry = z.infer<typeof ZhihuCacheEntrySchema>;
+
 export const ZhihuRefSchema = z.object({
   anchor: text,
   author: text,
   summary: text,
   url: referenceUrl,
   adoptable_snippet: text,
+  pitfall_tip: text.optional(),
+  source_summary: text.optional(),
   source_type: z.enum(["zhihu", "local_playbook"]).optional(),
 });
 export type ZhihuRef = z.infer<typeof ZhihuRefSchema>;

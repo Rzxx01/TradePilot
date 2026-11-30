@@ -207,5 +207,57 @@
     ],
     "query": "美线海运 HBL MBL 正本提单 电放 海运单 无单放货 NVOCC",
     "card_id": "hbl-mbl-release"
+  },
+  {
+    "id": "ams-manifest-24h",
+    "aliases": [
+      "美线 AMS 舱单申报与改单费",
+      "AMS",
+      "AMS 舱单",
+      "舱单改单费",
+      "AMS 24 小时申报"
+    ],
+    "query": "美线海运 AMS 24小时 舱单 船司 NVOCC ISF Shipper Consignee 截单 改单费",
+    "card_id": "ams-manifest-24h"
+  },
+  {
+    "id": "pierpass-tmf-chassis-split",
+    "aliases": [
+      "LA/LB PierPASS／TMF 与 Chassis Split",
+      "PierPASS",
+      "TMF",
+      "PierPASS/TMF",
+      "Chassis Split",
+      "底盘分离费"
+    ],
+    "query": "洛杉矶 长滩 LA LB PierPASS TMF 码头 Chassis Split 底盘费 门到门报价",
+    "card_id": "pierpass-tmf-chassis-split"
+  },
+  {
+    "id": "us-customs-exam-cet-vacis",
+    "aliases": [
+      "美国海关查验 CET／VACIS",
+      "CET",
+      "VACIS",
+      "NII",
+      "美国海关查验",
+      "海关开箱查验"
+    ],
+    "query": "美线海运 美国海关 CBP NII VACIS CET 集装箱 查验场 拆箱 仓储 D&D",
+    "card_id": "us-customs-exam-cet-vacis"
+  },
+  {
+    "id": "gri-pss-gate-in-rule",
+    "aliases": [
+      "GRI／PSS 生效与重柜进场",
+      "GRI",
+      "PSS",
+      "GRI/PSS",
+      "重柜进场",
+      "Full Gate-In",
+      "旺季附加费"
+    ],
+    "query": "美线海运 GRI PSS FMC 运价生效 日期 carrier cargo receipt full gate-in 重柜进场 订舱",
+    "card_id": "gri-pss-gate-in-rule"
   }
 ]

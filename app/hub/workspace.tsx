@@ -1,10 +1,14 @@
 "use client";
 
 import { ArrowRight, BookOpen, ExternalLink, Plane, Plus, Ship, Trash2 } from "lucide-react";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
 import { Badge, Button, Dialog, Tabs } from "@/components/ui";
+import { ZhihuResults } from "@/components/zhihu-results";
+import { insertEnglishSnippet, readDeskSession, writeDeskSession } from "@/lib/desk-draft";
 import { getActiveExternalRoutes, removeExternalRoute, useLocalAssets } from "@/lib/local-store";
+import type { ZhihuAnchor } from "@/lib/seed-data";
 import type { KnowledgeCard, RouteProduct } from "@/shared/schema";
 
 import styles from "../workspace-modules.module.css";
@@ -21,16 +25,23 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 type HubWorkspaceProps = {
   products: RouteProduct[];
   cards: KnowledgeCard[];
+  anchors: ZhihuAnchor[];
+  initialCard?: string;
 };
 
-export function HubWorkspace({ products, cards }: HubWorkspaceProps) {
+export function HubWorkspace({ products, cards, anchors, initialCard }: HubWorkspaceProps) {
   const { externalRoutes, knowledgeCards } = useLocalAssets();
-  const [tab, setTab] = useState("routes");
+  const [tab, setTab] = useState(initialCard ? "cards" : "routes");
+  const [cardId, setCardId] = useState(initialCard);
+  const [draft, setDraft] = useState<string | null>(null);
+  const knowledge = useRef<HTMLElement>(null);
+  useEffect(() => setDraft(readDeskSession()?.draft?.en ?? null), []);
   const [showForm, setShowForm] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<RouteProduct | null>(null);
   const [notice, setNotice] = useState("");
   const routes = [...externalRoutes, ...products];
   const allCards = [...knowledgeCards, ...cards];
+  const activeAnchor = cardId ? anchors.find((anchor) => anchor.card_id === cardId) : undefined;
   const activeExternalIds = new Set(getActiveExternalRoutes(externalRoutes).map((route) => route.id));
 
   function deleteRoute() {
@@ -133,6 +144,7 @@ export function HubWorkspace({ products, cards }: HubWorkspaceProps) {
           </div>
         </section>
       ) : (
+        <div className={styles.workspaceColumns}>
         <section className={styles.knowledgeGrid} aria-label="知识卡">
           {allCards.map((card) => (
             <article className={`panel ${styles.knowledgeCard}`} key={card.id}>
@@ -142,11 +154,16 @@ export function HubWorkspace({ products, cards }: HubWorkspaceProps) {
                 {card.source_type === "user_review" && <Badge tone="accent">来自你的复盘经验</Badge>}
               </div>
               <p className={styles.knowledgeSummary}>{card.summary}</p>
-              <details className={styles.cardDetails}>
+              <details className={styles.cardDetails} open={card.id === cardId || undefined}>
                 <summary>业务要点</summary>
                 <p>{card.content}</p>
               </details>
               <div className={styles.knowledgeLinks}>
+                {anchors.some((anchor) => anchor.card_id === card.id) && <Button size="sm" variant="secondary"
+                  aria-pressed={cardId === card.id} onClick={() => {
+                    setCardId(card.id);
+                    knowledge.current?.scrollIntoView({ block: "nearest" });
+                  }}>看前辈经验</Button>}
                 {card.official_url && (
                   <a className="inline-action" href={card.official_url} target="_blank" rel="noreferrer">
                     官方来源 <ExternalLink size={13} aria-hidden="true" />
@@ -162,6 +179,22 @@ export function HubWorkspace({ products, cards }: HubWorkspaceProps) {
             </article>
           ))}
         </section>
+        <section className="panel" ref={knowledge}>
+          <div className="panel-heading"><h2><BookOpen size={17} aria-hidden="true" /> 前辈怎么说</h2></div>
+          <div className="section-body">
+            {activeAnchor ? <ZhihuResults key={activeAnchor.id} anchor={activeAnchor} canAdopt={draft !== null}
+              draft={draft ?? ""} onAdopt={(snippet) => {
+                const session = readDeskSession();
+                if (!session?.draft) return "当前没有英文草稿，请先在工作台解析询盘。";
+                const en = insertEnglishSnippet(session.draft.en, snippet);
+                if (!writeDeskSession({ ...session, draft: { ...session.draft, en } })) return "当前浏览器无法保存草稿，请在工作台采纳。";
+                setDraft(en);
+                return "已写入工作台的英文草稿。";
+              }} /> : <p className="muted">从知识卡选择一个问题。</p>}
+            {activeAnchor && <Link href="/desk" className="inline-action">返回工作台 <ArrowRight size={13} aria-hidden="true" /></Link>}
+          </div>
+        </section>
+        </div>
       )}
 
       <Dialog open={showForm} onClose={() => setShowForm(false)} title="录入外部航线">

@@ -210,5 +210,70 @@
     "source_type": "system",
     "official_url": "https://www.ecfr.gov/current/title-46/chapter-IV/subchapter-B/part-515",
     "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E7%BE%8E%E7%BA%BF%E6%B5%B7%E8%BF%90%20HBL%20MBL%20%E6%AD%A3%E6%9C%AC%E6%8F%90%E5%8D%95%20%E7%94%B5%E6%94%BE%20%E6%B5%B7%E8%BF%90%E5%8D%95%20%E6%97%A0%E5%8D%95%E6%94%BE%E8%B4%A7%20NVOCC"
+  },
+  {
+    "id": "ams-manifest-24h",
+    "title": "美线 AMS 舱单申报与改单费",
+    "summary": "确认 AMS、ISF 各自的申报人，并在截单前核对发货人与收货人资料。",
+    "content": "美线海运 AMS 舱单一般由承运船司向 CBP 申报，符合 CBP 要求并选择自行申报的 NVOCC 可提交其分单数据。对于受 24 小时规则约束的货物，CBP 一般须在境外装船前至少 24 小时收到舱单。ISF 由 ISF Importer 或其授权代理办理，多数资料同样在装船前 24 小时提交，部分字段有不同期限。订舱时按承运人的 SI 截单核对 Shipper、Consignee 和品名，迟于截单的更正可能产生改单费或影响配载。",
+    "tags": [
+      "海运",
+      "AMS",
+      "美国舱单",
+      "24 小时规则",
+      "改单费"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.ecfr.gov/current/title-19/chapter-I/part-4/section-4.7",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E7%BE%8E%E7%BA%BF%E6%B5%B7%E8%BF%90%20AMS%2024%E5%B0%8F%E6%97%B6%20%E8%88%B1%E5%8D%95%20%E8%88%B9%E5%8F%B8%20NVOCC%20ISF%20Shipper%20Consignee%20%E6%88%AA%E5%8D%95%20%E6%94%B9%E5%8D%95%E8%B4%B9"
+  },
+  {
+    "id": "pierpass-tmf-chassis-split",
+    "title": "LA/LB PierPASS／TMF 与 Chassis Split",
+    "summary": "先核码头 TMF，再按拖车方案单列 Chassis 与 Split 费用。",
+    "content": "LA/LB 部分参与 PierPASS OffPeak 的集装箱码头按当期规则收取 Traffic Mitigation Fee（TMF），以卸船码头、柜型、豁免条件和收费方为准。美西 Chassis 通常由拖车商或设备供应方按约定计费，底盘需要在不同点位额外提取或归还时可能产生 Chassis Split。港到港基础海运费通常单列这些目的地费用，报价前核对承运人或服务商的实际包含项。门到门报价逐项列出适用 TMF、Chassis、Split 和拖车费，备注收费触发条件。",
+    "tags": [
+      "美西",
+      "PierPASS",
+      "TMF",
+      "Chassis",
+      "Chassis Split"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.pierpass.org/",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E6%B4%9B%E6%9D%89%E7%9F%B6%20%E9%95%BF%E6%BB%A9%20LA%20LB%20PierPASS%20TMF%20%E7%A0%81%E5%A4%B4%20Chassis%20Split%20%E5%BA%95%E7%9B%98%E8%B4%B9%20%E9%97%A8%E5%88%B0%E9%97%A8%E6%8A%A5%E4%BB%B7"
+  },
+  {
+    "id": "us-customs-exam-cet-vacis",
+    "title": "美国海关查验 CET／VACIS",
+    "summary": "先识别扫描或拆箱查验，再核对放行、费用与责任范围。",
+    "content": "CBP 可安排非侵入式查验（NII，例如 VACIS 扫描），也可升级到在指定查验场进行实货检查。强化查验可能需要转运、开箱、部分或全部卸货及重装。收到查验通知后核对 hold 类型、查验场、转运联系人和预计节点，并让进口方与报关行确认放行与责任范围。查验场操作费、拖车、仓储以及适用的 demurrage 和 detention 分项核算，免期和计费起点按实际通知及适用规则确认。",
+    "tags": [
+      "美线合规",
+      "CBP",
+      "CET",
+      "VACIS",
+      "海关查验",
+      "D&D"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.cbp.gov/border-security/ports-entry/cargo-security",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E7%BE%8E%E7%BA%BF%E6%B5%B7%E8%BF%90%20%E7%BE%8E%E5%9B%BD%E6%B5%B7%E5%85%B3%20CBP%20NII%20VACIS%20CET%20%E9%9B%86%E8%A3%85%E7%AE%B1%20%E6%9F%A5%E9%AA%8C%E5%9C%BA%20%E6%8B%86%E7%AE%B1%20%E4%BB%93%E5%82%A8%20D%26D"
+  },
+  {
+    "id": "gri-pss-gate-in-rule",
+    "title": "GRI／PSS 生效与重柜进场",
+    "summary": "逐航次核对涨价日期、费率适用凭据和重柜进场条件。",
+    "content": "GRI 是整体费率上调，PSS 是旺季附加费，金额、生效日和适用范围要核对货物、航线及合同条款。FMC 的公开运价规则以承运人或其代理实际收货日确定适用的公布运价。实操中，若该承运人适用条款以重柜进场（full gate-in）记录实际收货，以码头回执时间确认能否赶在生效前交柜。订舱或放设备后也要查明保价凭据，书面确认适用费率和最后进场时间。",
+    "tags": [
+      "海运",
+      "GRI",
+      "PSS",
+      "FMC",
+      "重柜进场"
+    ],
+    "source_type": "system",
+    "official_url": "https://www.ecfr.gov/current/title-46/chapter-IV/subchapter-B/part-520",
+    "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E7%BE%8E%E7%BA%BF%E6%B5%B7%E8%BF%90%20GRI%20PSS%20FMC%20%E8%BF%90%E4%BB%B7%E7%94%9F%E6%95%88%20%E6%97%A5%E6%9C%9F%20carrier%20cargo%20receipt%20full%20gate-in%20%E9%87%8D%E6%9F%9C%E8%BF%9B%E5%9C%BA%20%E8%AE%A2%E8%88%B1"
   }
 ]

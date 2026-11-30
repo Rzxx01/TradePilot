@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, Copy, ExternalLink, FileSearch, Inbox, Plane, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowRight, BookOpen, Copy, FileSearch, Inbox, Plane, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Card, Textarea } from "@/components/ui";
+import { ZhihuResults } from "@/components/zhihu-results";
+import { insertEnglishSnippet, readDeskSession, writeDeskSession, type AnalysisResult, type ReplyDraft } from "@/lib/desk-draft";
 import { getActiveExternalRoutes, useLocalAssets } from "@/lib/local-store";
-import type { draftInquiryReply } from "@/lib/rules/inquiry-reply";
-import { reportMode, type RunMode } from "@/lib/run-mode";
-import type { InquiryAnalysis, InquirySample, KnowledgeCard, RiskCheck, RouteProduct, ZhihuRef } from "@/shared/schema";
+import { reportMode } from "@/lib/run-mode";
+import type { ZhihuAnchor } from "@/lib/seed-data";
+import type { InquiryAnalysis, InquirySample, RouteProduct } from "@/shared/schema";
 import styles from "./workspace.module.css";
 
 const fieldNames = {
@@ -29,8 +31,10 @@ const riskNames = {
   suspicious_link: "可疑外链", payment_change_pressure: "收款账户变更",
 };
 const todayInChina = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
-type ReplyDraft = ReturnType<typeof draftInquiryReply>;
-type AnalysisResult = { mode: RunMode; analysis: InquiryAnalysis; risk: RiskCheck; draft: ReplyDraft };
+const warningAnchors: Partial<Record<keyof typeof warningNames, string>> = {
+  transport_conflict: "terminals", origin_options: "terminals",
+  packing_confirmation: "imperial_units", past_schedule: "ocean-cutoff-vgm-si-cy",
+};
 
 function emailText(sample?: InquirySample) {
   return sample ? [
@@ -81,10 +85,10 @@ function RouteLine({ product }: { product: RouteProduct }) {
   );
 }
 
-export function DeskWorkspace({ inquiries, products, cards }: {
+export function DeskWorkspace({ inquiries, products, anchors }: {
   inquiries: InquirySample[];
   products: RouteProduct[];
-  cards: KnowledgeCard[];
+  anchors: ZhihuAnchor[];
 }) {
   const [sampleId, setSampleId] = useState(inquiries[0]?.id ?? "");
   const [text, setText] = useState(emailText(inquiries[0]));
@@ -94,9 +98,22 @@ export function DeskWorkspace({ inquiries, products, cards }: {
   const englishDraft = useRef<HTMLTextAreaElement>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState("");
-  const [refs, setRefs] = useState<ZhihuRef[]>([]);
-  const [lookingUp, setLookingUp] = useState("");
-  const [lookupError, setLookupError] = useState("");
+  const [anchorId, setAnchorId] = useState("");
+  const [restored, setRestored] = useState(false);
+  const knowledge = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const saved = readDeskSession();
+    if (saved) {
+      setSampleId(saved.sampleId);
+      setText(saved.text);
+      setResult(saved.result);
+      setDraft(saved.draft);
+    }
+    setRestored(true);
+  }, []);
+  useEffect(() => {
+    if (restored) writeDeskSession({ sampleId, text, result, draft });
+  }, [restored, sampleId, text, result, draft]);
   const { externalRoutes } = useLocalAssets();
   const sample = inquiries.find((item) => item.id === sampleId);
   const allRoutes = [...products, ...getActiveExternalRoutes(externalRoutes)];
@@ -105,6 +122,19 @@ export function DeskWorkspace({ inquiries, products, cards }: {
   const routeNeedsConfirmation = analysis?.warnings.some(({ code }) => code === "transport_conflict" || code === "origin_options");
   const missingContainer = analysis?.transport_mode?.value === "ocean" && !analysis.container;
   const pricePressure = /(?:another|competing|other) (?:forwarder|broker)|match (?:their|the) rate|beat (?:their|the)/i.test(text);
+  const strategyAnchors = analysis && !routeNeedsConfirmation && !missingContainer ? destinations.map((destination) => {
+    const route = eligibleRoutes(allRoutes, analysis, destination)[0];
+    if (!route) return "external_sourcing";
+    if (pricePressure || route.resource_tier === "standard_high_cost") return "cost_approval";
+    return route.resource_tier;
+  }) : [];
+  const suggested = [...new Set([
+    ...(analysis?.warnings.map(({ code }) => warningAnchors[code] ?? code) ?? []),
+    ...(result?.risk.findings.map(({ code }) => code) ?? []),
+    ...(analysis?.missing_fields.flatMap((field) => anchors.find(({ aliases }) => aliases.includes(field))?.id ?? []) ?? []),
+    ...strategyAnchors, "ambiguous_date", "fcc", "isf",
+  ])].flatMap((id) => anchors.find((anchor) => anchor.id === id) ?? []);
+  const activeAnchor = anchors.find(({ id }) => id === anchorId);
   const oceanBackup = analysis?.transport_mode?.value === "air" && /\bocean option\b/i.test(text)
     ? products.filter((route) => route.transport_mode === "ocean" && route.pod === "USLAX"
       && route.resource_tier === "own_advantage" && route.valid_until >= todayInChina.format(new Date())).slice(0, 2) : [];
@@ -118,8 +148,7 @@ export function DeskWorkspace({ inquiries, products, cards }: {
     setDraft(null);
     setCopyStatus("");
     setError("");
-    setRefs([]);
-    setLookupError("");
+    setAnchorId("");
   }
 
   async function analyze(event: React.FormEvent<HTMLFormElement>) {
@@ -155,23 +184,9 @@ export function DeskWorkspace({ inquiries, products, cards }: {
     }
   }
 
-  async function lookup(anchor: string) {
-    setLookingUp(anchor);
-    setLookupError("");
-    setRefs([]);
-    try {
-      const response = await fetch("/api/zhihu", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ anchor }),
-      });
-      if (!response.ok) throw new Error();
-      const data: { mode: RunMode; refs: ZhihuRef[] } = await response.json();
-      reportMode("zhihu", data.mode);
-      setRefs(data.refs);
-    } catch {
-      setLookupError("检索未完成，请重试。");
-    } finally {
-      setLookingUp("");
-    }
+  function openKnowledge(id: string) {
+    setAnchorId(id);
+    knowledge.current?.scrollIntoView({ block: "nearest" });
   }
 
   return (
@@ -181,7 +196,7 @@ export function DeskWorkspace({ inquiries, products, cards }: {
         <form className={styles.editor} onSubmit={analyze}>
           <label className={styles.samplePicker}>
             <span>测试询盘</span>
-            <select value={sampleId} disabled={analyzing || !!lookingUp}
+            <select value={sampleId} disabled={analyzing}
               onChange={(event) => { const id = event.target.value; changeText(emailText(inquiries.find((item) => item.id === id)), id); }}>
               <option value="">手动输入</option>
               {inquiries.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
@@ -190,9 +205,9 @@ export function DeskWorkspace({ inquiries, products, cards }: {
           <label htmlFor="inquiry-text">英文邮件</label>
           <Textarea id="inquiry-text" lang="en" rows={18} maxLength={20_000} value={text}
             placeholder="Paste an inquiry email…" onChange={(event) => changeText(event.target.value)}
-            disabled={analyzing || !!lookingUp} spellCheck={false} className={styles.email} />
+            disabled={analyzing} spellCheck={false} className={styles.email} />
           {error && <p className="error-text" role="alert">{error}</p>}
-          <Button type="submit" disabled={!text.trim() || analyzing || !!lookingUp}><ScanLine size={16} />{analyzing ? "解析中…" : result ? "重新解析" : "解析询盘"}</Button>
+          <Button type="submit" disabled={!text.trim() || analyzing}><ScanLine size={16} />{analyzing ? "解析中…" : result ? "重新解析" : "解析询盘"}</Button>
         </form>
       </Card>
 
@@ -242,7 +257,7 @@ export function DeskWorkspace({ inquiries, products, cards }: {
             {analysis?.warnings.map((item) => <article className={styles.finding} key={item.code}>
               <h3>{warningNames[item.code]}</h3><p>{item.message}</p>
               {item.evidence_text && <mark lang="en">{item.evidence_text}</mark>}
-              <button type="button" className="inline-action" onClick={() => lookup(item.code === "ambiguous_date" ? item.code : warningNames[item.code])} disabled={!!lookingUp}>
+              <button type="button" className="inline-action" onClick={() => openKnowledge(warningAnchors[item.code] ?? item.code)}>
                 <BookOpen size={13} />查相关经验
               </button>
             </article>)}
@@ -288,24 +303,21 @@ export function DeskWorkspace({ inquiries, products, cards }: {
           {alternateAir.length > 0 && <section className={styles.lane}><h3 className={styles.laneTitle}>HKG 备选</h3><ul className={styles.routeList}>{alternateAir.map((product) => <RouteLine key={product.id} product={product} />)}</ul></section>}
           {oceanBackup.length > 0 && <section className={styles.lane}><h3 className={styles.laneTitle}>海运备选 · 待核箱型</h3><ul className={styles.routeList}>{oceanBackup.map((product) => <RouteLine key={product.id} product={product} />)}</ul></section>}
         </Card>
-        <Card>
+        <section className="panel" ref={knowledge}>
           <div className="panel-heading"><h2><BookOpen size={17} />前辈怎么说</h2></div>
           <div className={styles.knowledge}>
             <div className={styles.anchorList}>
-              {cards.slice(0, 3).map((card) => <Button key={card.id} variant="secondary" size="sm"
-                disabled={!!lookingUp} onClick={() => lookup(card.title)}>{card.title}</Button>)}
+              {suggested.map((anchor) => <Button key={anchor.id} variant="secondary" size="sm"
+                aria-pressed={anchorId === anchor.id} onClick={() => setAnchorId(anchor.id)}>{anchor.aliases[0]}</Button>)}
             </div>
-            {lookingUp && <p className="muted" role="status">正在检索 {lookingUp}…</p>}
-            {lookupError && <p className="error-text" role="alert">{lookupError}</p>}
-            {refs.map((ref) => <article className={styles.reference} key={ref.url}>
-              <div><strong>{ref.author}</strong>{ref.source_type === "zhihu" && <Badge tone="info">源自知乎经验</Badge>}</div>
-              <p>{ref.summary}</p><blockquote lang="en"><Send size={12} aria-hidden="true" />{ref.adoptable_snippet}</blockquote>
-              <a className="inline-action" href={ref.url} target="_blank" rel="noreferrer">
-                {ref.source_type === "local_playbook" ? "知乎搜索" : "查看原帖"} <ExternalLink size={12} />
-              </a>
-            </article>)}
+            {activeAnchor && <ZhihuResults key={activeAnchor.id} anchor={activeAnchor} canAdopt={!!draft && !analyzing}
+              draft={draft?.en} onAdopt={(snippet) => {
+                setDraft((current) => current && { ...current, en: insertEnglishSnippet(current.en, snippet) });
+                setCopyStatus("");
+                return "已写入当前英文草稿。";
+              }} />}
           </div>
-        </Card>
+        </section>
       </div>
     </div>
   );

@@ -1,0 +1,132 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.sidebar,
+.composer,
+.operations,
+.reviewBody {
+  display: grid;
+  gap: 12px;
+}
+
+.log {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 175px;
+  max-height: 440px;
+  overflow: auto;
+  padding: 16px;
+  background: #f5f8f5;
+}
+
+.turn {
+  max-width: 70ch;
+  padding: 10px 13px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.turn[data-role="learner"] {
+  margin-left: 16px;
+  background: #e8f3ed;
+}
+
+.turn[data-role="operation"] {
+  background: transparent;
+}
+
+.turn p,
+.operations p,
+.reviewBody p,
+.reviewBody blockquote {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.turn strong {
+  color: var(--teal-deep);
+  font-size: 12px;
+}
+
+.composer,
+.operations,
+.reviewBody {
+  padding: 16px;
+}
+
+.operations select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.stages {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.stages li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  color: var(--muted);
+  border-radius: 6px;
+}
+
+.stages li[data-complete="true"] {
+  color: var(--teal-deep);
+}
+
+.stages li[aria-current] {
+  background: #e8f3ed;
+  color: var(--teal-deep);
+  font-weight: 700;
+}
+
+.stages span {
+  min-width: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.feedback {
+  background: #fff2e7;
+  color: #803e17;
+  padding: 10px 12px;
+  border: 1px solid #e9bb9b;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.review { grid-column: 1 / -1; }
+.reviewBody > button { justify-self: start; }
+.reviewBody h3 { margin: 0 0 6px; }
+.reviewBody summary { cursor: pointer; }
+.reviewLine { padding: 8px 0; border-top: 1px solid var(--line); }
+.reviewLine blockquote { font-weight: 650; }
+.scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.scores details { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.scores summary span { margin-left: 8px; color: var(--teal-deep); }
+
+@media (max-width: 760px) {
+  .workspace,
+  .scores { grid-template-columns: minmax(0, 1fr); }
+}

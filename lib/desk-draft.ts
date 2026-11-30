@@ -1,0 +1,37 @@
+import type { draftInquiryReply } from "./rules/inquiry-reply";
+import type { RunMode } from "./run-mode";
+import type { InquiryAnalysis, RiskCheck } from "../shared/schema";
+
+export type ReplyDraft = ReturnType<typeof draftInquiryReply>;
+export type AnalysisResult = { mode: RunMode; analysis: InquiryAnalysis; risk: RiskCheck; draft: ReplyDraft };
+type DeskSession = { sampleId: string; text: string; result: AnalysisResult | null; draft: ReplyDraft | null };
+const key = "tradepilot.desk.session.v1";
+
+export function readDeskSession(): DeskSession | null {
+  try {
+    const value = window.sessionStorage.getItem(key);
+    return value ? JSON.parse(value) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeDeskSession(session: DeskSession) {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify(session));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function insertEnglishSnippet(draft: string, snippet: string) {
+  const normalized = (value: string) => value.replace(/\s+/g, " ").trim();
+  if (!snippet.trim() || normalized(draft).includes(normalized(snippet))) return draft;
+  const closing = [...draft.matchAll(/(^|\n)(?:best regards|kind regards|regards|sincerely|best|thank you|thanks)[,!][ \t]*(?:\r?\n|$)/gim)].at(-1);
+  if (closing?.index !== undefined) {
+    const position = closing.index + closing[1].length;
+    return draft.slice(0, position) + snippet.trim() + "\n\n" + draft.slice(position);
+  }
+  return draft + (draft ? "\n\n" : "") + snippet.trim();
+}
