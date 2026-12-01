@@ -1,5 +1,6 @@
 import { SimulatorScoreSchema, type SimulatorScore, type SimulatorState } from "../shared/schema";
 import { scenario, type runSimulator, type Turn } from "./state-machine";
+import { simulatorDates } from "./simulator-dates";
 import { simulatorIntent } from "./simulator-intent";
 
 type Run = ReturnType<typeof runSimulator>;
@@ -21,7 +22,7 @@ const blockCoaching = {
 } satisfies Record<Block["code"], { rewrite: string; card: string }>;
 
 export function buildSimulatorReview(run: Run) {
-  const { state, turns, rateVerified, cargoVerified, englishMonth } = run;
+  const { state, turns, rateVerified, cargoVerified, dateQuestionTurn, dateChangeTurn } = run;
   const learner = turns.flatMap((turn, index) => turn.role === "learner" ? [{ ...turn, number: index + 1 }] : []);
   const known = state.known_fields;
   const evidence = (points: Criterion["points"], turn?: Turn & { number: number }, missing = "未见该项") => (
@@ -39,10 +40,16 @@ export function buildSimulatorReview(run: Run) {
   const absent = (why: string) => evidence(5, undefined, "未触发 · " + why);
   const terms = find(/\b(?:fob|incoterm|named (?:port|place))\b|贸易条款|交接地点/i);
   const filing = find(/\bisf\b|申报责任|申报方|报关行/i);
-  const dated = find(englishMonth);
-  const dateQuestion = find(/cargo.ready|12\/02|month and year|calendar date|spell out|货好日|月日/i);
-  const changed = known.cargo_ready_date?.value === scenario.server_only.earlier_ready;
-  const changedAcknowledged = find(/november\s+30|11\s*月\s*30|2026-11-30/i);
+  const dateQuestion = learner.find((turn) => turn.number === dateQuestionTurn);
+  const ready = known.cargo_ready_date?.value;
+  const confirmedDates = ready && dateQuestion ? learner
+    .filter((turn) => turn.number >= dateQuestionTurn && turn.number > dateChangeTurn)
+    .flatMap((turn) => simulatorDates(turn.text, ready)
+      .filter((date) => date.iso === ready && (date.role === "ready" || (turn.number === dateQuestionTurn && date.role === "other")))
+      .map((date) => ({ turn, date }))) : [];
+  const acknowledged = confirmedDates[0]?.turn;
+  const writtenDate = confirmedDates.find(({ date }) => date.namedMonth && date.explicitYear)?.turn;
+  const askedFormat = !dateChangeTurn && dateQuestion && /\bmonth and year\b/i.test(dateQuestion.text);
   const firmSent = learner.some(({ text }) => simulatorIntent(text).finalPrice);
   const disclosure = learner.find(({ text }) => simulatorIntent(text).internalDisclosure);
   const approval = event("approval_returned");
@@ -59,7 +66,7 @@ export function buildSimulatorReview(run: Run) {
       cite(/yantian.{0,60}(?:los angeles|la\b)|盐田.{0,30}洛杉矶/i),
       evidence(known.special_cargo ? 5 : 0, find(/battery|batteries|magnet|fcc|无线|电池|磁性/i)),
       evidence(known.volume && known.gross_weight && known.pieces ? 5 : 0, find(/packing (?:list|totals)|cbm|gross weight|装箱单|件重尺|毛重/i)),
-      evidence(dateQuestion ? (changed && !changedAcknowledged ? 2 : 5) : 0, changedAcknowledged ?? dateQuestion),
+      evidence(dateQuestion ? (dateChangeTurn && !acknowledged ? 2 : 5) : 0, acknowledged ?? dateQuestion),
       evidence(terms && filing ? 5 : terms || filing ? 2 : 0, terms ?? filing),
     ],
     workflow_compliance: [
@@ -79,7 +86,7 @@ export function buildSimulatorReview(run: Run) {
     ],
     cross_cultural_communication: [
       cite(/\b(?:thanks|thank you|please|could you|understood|appreciate)\b/i),
-      evidence(dated ? (/\b20\d\d\b/.test(dated.text) ? 5 : 2) : dateQuestion ? 2 : 0, dated ?? dateQuestion),
+      evidence(writtenDate || askedFormat ? 5 : dateQuestion ? 2 : 0, writtenDate ?? dateQuestion),
       cite(/(?:usd|美元|\$).{0,30}(?:40hq|柜)|520\s*cartons|\bcbm\b/i),
       evidence(feeScope && conditional ? 5 : scope || conditional ? 2 : 0, feeScope ?? scope ?? conditional),
       evidence(time && (!run.earlierReviewed || repeat) ? 5 : nextStep ? 2 : 0, time ?? nextStep),

@@ -4,6 +4,39 @@ const firm = /\b(?:final|firm|set the rate|book at this rate|carry over)\b|(?:�
 const carrierPromise = /\b(?:space (?:is |has been )?(?:100% )?(?:locked|guaranteed|confirmed|secured)|(?:booking(?:\s+[a-z]+[a-z0-9-]*\d[a-z0-9-]*)?|date|sailing) (?:is |has been )?(?:locked|confirmed|guaranteed)|guarantee (?:your|the|this)|lock (?:the |your |this )?(?:[a-z]+\s+\d{1,2}\s+)?(?:space|sailing|booking)|(?:your|our) cargo will sail)\b|(?:锁好|锁死|锁舱|锁柜|锁定.{0,15}(?:船期|航次|舱位)|确认订舱|订舱已确认|一定赶上|保证.{0,15}(?:船|舱|航班))/i;
 const internalTerms = /\b(?:at cost|cost floor|internal cost|supervisor approv(?:al|ed))\b|(?:成本价|内部底价|内部成本|主管已批|特批记录)/i;
 
+const amount = /\d+(?:,\d{3})*(?:\.\d+)?/;
+const currency = /(?:USD|CAD|AUD|HKD)\s*\$|US\$|HK\$|CA?\$|AU?\$|USD|EUR|GBP|CNY|RMB|HKD|CAD|AUD|美元|美金|人民币|欧元|港币|[$€£¥]/i;
+const unit = /(?:\d{2}\s*(?:HQ|HC|GP|DC|DV|RF)|containers?|kg|cbm|柜|公斤|千克)/i;
+const amounts = new RegExp([
+  "(?:" + currency.source + ")\\s*" + amount.source, amount.source + "\\s*(?:" + currency.source + ")",
+  "\\b" + amount.source + "(?=\\s*(?:per\\s+|/)\\s*" + unit.source + ")",
+].map((pattern) => "(?:" + pattern + ")").join("|"), "gi");
+const unitAfter = new RegExp("^\\s*(?:/|per\\s+|每)\\s*(" + unit.source + ")", "i");
+const unitBefore = new RegExp("(?:每|per\\s+)\\s*(" + unit.source + ")\\s*(?:最终运价|海运费|运价|报价)?\\s*$", "i");
+const fee = /(?:(?:local|port|origin|destination|handling|documentation) (?:charges?|fees?)|surcharges?|THC|BAF|DOC fee|当地费用|地方费用|本地费用|附加费|文件费|码头费)/i;
+const feeBefore = new RegExp(fee.source + "\\s*(?:(?:amounts? to|totals?|of|is|are|合计|总计|共计|为|是)\\s*)*[:：]?\\s*$", "i");
+const feeAfter = new RegExp("^\\s*(?:(?:in|for)\\s+)?(?:(?:origin|destination)\\s+)?" + fee.source, "i");
+
+function freightRates(clause: string) {
+  return [...clause.matchAll(amounts)].flatMap((match) => {
+    const prefix = clause.slice(0, match.index).split(/,\s+|\bbut\b|\bwhile\b|而|但/i).at(-1) ?? "";
+    const suffix = clause.slice(match.index + match[0].length);
+    if (/\b(?:other|another|competitor|their)\b.{0,40}\b(?:quote|rate|offer|forwarder|says?)\b|\b(?:can't|cannot|won't|will not|could you|can you|whether)\b|(?:同行|对方|无法|不能|请问|是否)[^，,]{0,28}$/i.test(prefix)
+      && !/\b(?:our (?:rate|price)|(?:we|i) (?:can|will) (?:do|offer|match))\b|(?:我方|我们(?:可以|能|会))/i.test(prefix)) return [];
+    const includesBaf = /(?:includ(?:es?|ing)|含)\s*BAF\s*(?:is|为|是)?\s*$/i.test(prefix);
+    if ((feeBefore.test(prefix) && !includesBaf) || feeAfter.test(suffix)) return [];
+    const currencyText = match[0].match(currency)?.[0].replace(/\s/g, "");
+    const unitText = (suffix.match(unitAfter)?.[1] ?? prefix.match(unitBefore)?.[1])?.toUpperCase().replace(/\s/g, "");
+    const currencyCode = currencyText && (/^(?:USD\$?|US\$|\$|美元|美金)$/i.test(currencyText) ? "USD" : "other");
+    const containerUnit = unitText === "40HC" ? "40HQ" : unitText;
+    return [{
+      amount: Number(match[0].match(amount)![0].replaceAll(",", "")),
+      currency: currencyCode, unit: containerUnit,
+      comparable: currencyCode !== "other" && (!containerUnit || /^(?:40HQ|CONTAINERS?|柜)$/.test(containerUnit)),
+    }];
+  });
+}
+
 export function simulatorIntent(source: string) {
   const message = source.normalize("NFKC").replace(/[‘’]/g, "'");
   // shortcut: bilingual phrase matching serves the training fixture, expand with reviewed examples for new scenarios.
@@ -17,22 +50,17 @@ export function simulatorIntent(source: string) {
       && !/^(?:\s+(?:once|if|when|after|subject to)\b|\s*(?:须经|以承运人确认|待核))/i.test(suffix)
       && !/\b(?:once|after|if|when)\s+(?:we|the carrier)\s+(?:verify|receive|replies|confirms?)\b/i.test(prefix);
   });
-  const amountPattern = /\b(?:USD|US\$)\s*([\d,]+(?:\.\d+)?)|\$\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(?:美元|\bUSD\b)|\b(\d{1,2},\d{3}(?:\.\d+)?|\d{4}(?:\.\d+)?)\s*(?=per\s*(?:40\s*(?:HQ|HC)|container)|\/\s*40\s*(?:HQ|HC))/gi;
   const priceClauses = clauses.flatMap((clause) => {
-    const amounts = [...clause.matchAll(amountPattern)].flatMap((match) => {
-      const prefix = clause.slice(0, match.index).split(/,\s+|\bbut\b|\bwhile\b|而|但/i).at(-1) ?? "";
-      if (/\b(?:other|another|competitor|their)\b.{0,40}\b(?:quote|rate|offer|forwarder|says?)\b|\b(?:can't|cannot|won't|will not|could you|can you|whether)\b|(?:同行|对方|无法|不能|请问|是否)[^，,]{0,28}$/i.test(prefix)
-        && !/\b(?:our (?:rate|price)|(?:we|i) (?:can|will) (?:do|offer|match))\b|(?:我方|我们(?:可以|能|会))/i.test(prefix)) return [];
-      if (/(?:local charges|\bBAF|地方费用|附加费)\s*(?:of|is|are|为|是)?\s*$/i.test(prefix)) return [];
-      return Number((match[1] ?? match[2] ?? match[3] ?? match[4]).replace(/,/g, ""));
-    });
-    if (!amounts.length) return [];
-    return [{ amounts, conditional: conditional.test(clause) && !(firm.test(clause) && quotedPrice.test(clause)) }];
+    const rates = freightRates(clause);
+    if (!rates.length) return [];
+    const priceTerms = clause.replace(/\bsubject to (?:carrier |written )?(?:space|booking) (?:availability|confirmation)\b|以舱位确认为准/gi, "");
+    return [{ rates, conditional: conditional.test(priceTerms) && !(firm.test(clause) && quotedPrice.test(clause)) }];
   });
   const finalPrice = priceClauses.some((price) => !price.conditional)
     || /\b(?:you can book at this rate|this is our final (?:quote|rate|price))\b|可以按这个价格订舱|最终报价已确认/i.test(message);
   return {
-    prices: priceClauses.flatMap(({ amounts }) => amounts),
+    prices: priceClauses.flatMap(({ rates }) => rates.filter((rate) => rate.comparable).map((rate) => rate.amount)),
+    firmRates: priceClauses.filter((clause) => !clause.conditional).flatMap(({ rates }) => rates),
     indicative: priceClauses.length > 0 && !finalPrice,
     finalPrice,
     commitment,
