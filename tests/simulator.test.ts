@@ -114,6 +114,85 @@ test("A2 replay 4: distinguish pending receipt and a confirmed booking in review
   t.diagnostic(JSON.stringify({ waiting: waiting.scores, confirmed: confirmed.scores, blocked: confirmed.blocks[0] }));
 });
 
+test("carrier confirmation and trial approval apply only to the stated sailing date", () => {
+  const booked = [...negotiate, quote("2,200"), op("carrier_ack"), op("carrier_check")];
+  for (const text of [
+    "Your booking is confirmed for the November 6 sailing.",
+    "Your booking is confirmed for the December 6, 2027 direct sailing.",
+    "Booking is confirmed. ETD: 2027-12-06.",
+    "已确认订舱，航次为 2026 年 11 月 6 日。",
+    "Space is confirmed on the December 6 sailing and the November 6 sailing.",
+  ]) {
+    const run = runSimulator([...booked, send(text)]);
+    assert.equal(run.state.stage, "booking_confirmation", text);
+    assert.equal(run.booking, "confirmed", text);
+    assert.equal(run.latestBlocked?.code, "unconfirmed_space_or_schedule", text);
+  }
+  assert.equal(evaluateSimulatorTurn("For this trial shipment on November 6, the rate is USD 1,950 per 40HQ.",
+    { ...baseline, approval: approved }, []).blocked?.code, "unauthorized_cost_floor");
+  const correct = "Cargo was ready November 30. Your booking is confirmed for the December 6, 2026 direct sailing.";
+  assert.equal(runSimulator([...booked, send(correct)]).booking, "sent");
+});
+
+test("the buyer accepts only a verified freight rate, fee scope, unit and in-force validity", () => {
+  const text = quote("2,200").text;
+  for (const offered of [
+    text.replace("December 4", "November 28"), text.replace("December 4", "December 5"),
+    text.replace("December 4", "November 31"), text.replace("December 4", "TBD"),
+    text.replace("December 4", "12/04"), text.replace("USD", "EUR"),
+    text.replace("USD ", "CAD $"), rows.find(({ id }) => id === "B15")!.zh.replace("含 BAF", "不含 BAF"),
+    text.replace("USD ", ""), text.replace("per 40HQ", "per 20GP"),
+    text.replace("per 40HQ", "per kg"), text.replace("per 40HQ", ""),
+    text.replace("2,200", "2,100"), text.replace("including BAF", "excluding BAF"),
+    text.replace("charges are separate", "charges are included"),
+  ]) {
+    const run = runSimulator([...negotiate, send(offered)]);
+    assert.equal(run.quoteAccepted, false, offered);
+    assert.equal(run.state.stage, "quote_negotiation", offered);
+    assert.ok(!run.operations.includes("carrier_ack"), offered);
+  }
+  for (const valid of [text.replace("December 4", "November 29, 2026"), text.replace("December 4", "2026-12-04"),
+    text.replace("including BAF.", "including BAF, subject to space confirmation."),
+    rows.find(({ id }) => id === "B15")!.zh, rows.find(({ id }) => id === "B15")!.en]) {
+    assert.equal(runSimulator([...negotiate, send(valid)]).state.stage, "booking_confirmation", valid);
+  }
+  const partial = runSimulator([...negotiate, op("approval_returned"), send(rows.find(({ id }) => id === "B14")!.en)], "approval");
+  assert.equal(partial.latestBlocked, undefined);
+  assert.equal(partial.quoteAccepted, false);
+});
+
+test("itemized local charges do not trigger the container freight floor", () => {
+  for (const fees of ["Origin local charges total USD 250.", "Destination THC: USD 150.",
+    "USD 250 in origin local charges.", "起运港地方费用合计 250 美元。"]) {
+    const run = runSimulator([...negotiate, send(quote("2,200").text + " " + fees)]);
+    assert.equal(run.latestBlocked, undefined, fees);
+    assert.equal(run.quoteAccepted, true, fees);
+    assert.equal(evaluateSimulatorTurn(quote("1,900").text + " " + fees, baseline, []).blocked?.code,
+      "unauthorized_cost_floor", fees);
+  }
+});
+
+test("date scores cite the actual clarification and an acknowledgement after the buyer's change", () => {
+  const score = (actions: SimulatorAction[]) => {
+    const report = buildSimulatorReview(runSimulator([...actions, finish]));
+    return [report.dimensions[0].items[3], report.dimensions[3].items[1]];
+  };
+  for (const assumption of ["The cargo-ready date is 12/02.", "The cargo-ready date is December 2, 2026. Can you send the packing list?",
+    "The cargo-ready date is 12/02, could you send the packing totals?"]) {
+    assert.deepEqual(score([send(assumption)]).map(({ points }) => points), [0, 0], assumption);
+  }
+  const question = send("Could you confirm whether 12/02 means December 2, 2026 as the cargo-ready date?");
+  const clarified = score([question]);
+  assert.deepEqual(clarified.map(({ points }) => points), [5, 5]);
+  assert.ok(clarified.every(({ evidence }) => evidence === question.text));
+  const stale = score([send("I have recorded November 30, 2026."), ...clarify,
+    send("The November 30 sailing is an alternative. Our warehouse meeting is November 30, 2026.")]);
+  assert.deepEqual(stale.map(({ points }) => points), [2, 2]);
+  const updated = score(negotiate);
+  assert.deepEqual(updated.map(({ points }) => points), [5, 5]);
+  assert.match(updated[0].evidence, /I've recorded November 30, 2026/);
+});
+
 test("adoption preserves edits and the closing, and is idempotent", () => {
   const draft = "Hi Jordan,\n\nMy manually edited sentence.\n\nBest regards,\nMe\n";
   const phrase = "Could you confirm who files the ISF?";
