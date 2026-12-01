@@ -1,0 +1,158 @@
+[
+  {
+    "anchor_id": "free_mail_impersonation",
+    "senior_summary": "免费邮箱也可能是小客户的常用邮箱。首次接触时先核对公司登记和公开联系方式，再用公司域邮箱或官网总机确认发件人属于采购团队。",
+    "adoptable_snippet": "Could you share your legal company name and have your purchasing team confirm this request from a company email address? We can also verify it through your published main number.",
+    "pitfall_tip": "只核对显示名或邮件签名，很容易把同名联系人当成公司采购。"
+  },
+  {
+    "anchor_id": "reply_to_mismatch",
+    "senior_summary": "碰到回邮域名突然与发件域名不同，先把当前邮件放一边，通过原有往来地址或之前留档的总机确认回邮安排。",
+    "adoptable_snippet": "We noticed this message directs replies to a different domain. Could you confirm the correct reply address through our established email thread or your published office number?",
+    "pitfall_tip": "点当前邮件的 Reply 按钮会按 Reply-To 投递，原线程里的信任关系也可能随之失效。"
+  },
+  {
+    "anchor_id": "suspicious_link",
+    "senior_summary": "客户发来陌生链接时，先通过已核验的联系方式确认附件来源，再请对方把基础件重尺发到原邮件线程，或重发到双方已在用的共享空间。",
+    "adoptable_snippet": "Could you send the basic packing details in our existing email thread or share the file through the portal we already use? We can review it once we've verified the source.",
+    "pitfall_tip": "有公司标识的页面也可能是仿冒页面，先通过已知入口打开文件。"
+  },
+  {
+    "anchor_id": "payment_change_pressure",
+    "senior_summary": "遇到临时换账户又催付款的邮件，先让财务暂停付款，再用合同或历史档案中的电话号码回拨，由双方财务走变更复核。",
+    "adoptable_snippet": "Our finance team will verify the change using the number we have on file. We'll hold the payment until both teams confirm the updated instructions through our usual process.",
+    "pitfall_tip": "用变更邮件附带的号码核验，等于让同一个未经验证的渠道自己作证。"
+  },
+  {
+    "anchor_id": "ambiguous_date",
+    "senior_summary": "排船前把 03/04 改问成英文月份，并请客户确认年份和货好地点。问的是货何时能提或交仓，和客户希望何时到港是两件事。",
+    "adoptable_snippet": "When you say 03/04, do you mean March 4 or April 3, and which year? Please confirm when and where the cargo will actually be ready for pickup or handover.",
+    "pitfall_tip": "把到港目标当成工厂货好日，会让截关和提货一起排错。"
+  },
+  {
+    "anchor_id": "imperial_units",
+    "senior_summary": "报价前要最终装箱单，逐个看包装规格、件数、每件尺寸和总毛重单位。英制先按原数保留，再换算到航司或船司的报价单位。",
+    "adoptable_snippet": "Please confirm the package count, the outside dimensions for each package size, and the total gross weight. Could you also specify whether the measurements are in inches and pounds or centimeters and kilograms?",
+    "pitfall_tip": "把每箱毛重记成总毛重，或直接把磅读成公斤，都会让运费差一大截。"
+  },
+  {
+    "anchor_id": "fcc",
+    "senior_summary": "有 Wi-Fi 或蓝牙的货，先让工厂把型号和射频功能列出来，再请进口方按型号确认 FCC 授权路径和标签。需要认证时用 FCC ID 查对应授权记录。",
+    "adoptable_snippet": "Could you send the exact model numbers and details of any Wi-Fi or Bluetooth functions? Please have your importer confirm the applicable FCC authorization and labeling requirements, including the FCC ID where required.",
+    "pitfall_tip": "相近型号可能搭载不同射频模组，资料和标签要逐型号对应。"
+  },
+  {
+    "anchor_id": "isf",
+    "senior_summary": "赴美海运订舱时就要确认 ISF Importer 和申报代理，提前约好补料时间和回执。多数资料要在境外装上赴美船舶前至少 24 小时提交。",
+    "adoptable_snippet": "Who will act as the ISF Importer, and which broker will file on their behalf? Please confirm the broker's data deadline so we can get the required details to them before loading.",
+    "pitfall_tip": "等船开了才第一次问谁申报，会把资料补齐和确认的时间一起挤掉。"
+  },
+  {
+    "anchor_id": "air_chargeable_weight",
+    "senior_summary": "空运先把不同包装规格分开，逐件按厘米长宽高除以 6,000 算泡重，再和总实重取较大值，最后按航司档位和进位复核。",
+    "adoptable_snippet": "Please send the final piece count, outside dimensions by package size, and gross weight. We'll compare actual and volumetric weight to estimate chargeable weight, then confirm the rate break and rounding with the airline.",
+    "pitfall_tip": "只看工厂提供的总公斤数，很容易漏掉宽松包装带来的泡重。"
+  },
+  {
+    "anchor_id": "battery_magnetism",
+    "senior_summary": "空运电子货先问清电池是内置、同箱还是单独包装，补 Wh、配置和适用的 UN38.3 测试摘要。磁性另问，按承运人要求补检测资料。",
+    "adoptable_snippet": "Please confirm the battery type, Wh rating, and how the batteries are packed, and send the UN38.3 test summary if applicable. Let us know whether the units contain magnets so we can check the airline's acceptance and any screening requirements.",
+    "pitfall_tip": "电池文件齐了也要单独确认磁性，航司会分别审核这两类条件。"
+  },
+  {
+    "anchor_id": "incoterm",
+    "senior_summary": "和客户核实 Incoterms® 2020 术语以及写到门牌号或码头的指定交接点。空运通常按 FCA 核交承运人的地点，集装箱也要确认实际交接发生在码头还是装上船。",
+    "adoptable_snippet": "Could you confirm the Incoterms 2020 rule and the exact named place of handover? We can then show which pickup, terminal, and export charges are included in our quote.",
+    "pitfall_tip": "只写 FOB China 或 FCA Shenzhen，起运端费用和交接地点仍然说不清。"
+  },
+  {
+    "anchor_id": "terminals",
+    "senior_summary": "询盘先把起讫港、码头或机场和最终送货点分开问清。LA 港、LB 港和 LAX 机场用途不同，海运再确认 FCL 或 LCL、箱型和货类。",
+    "adoptable_snippet": "Please confirm the origin and destination ports or airports and let us know if you need delivery beyond the terminal. For an ocean shipment, please also confirm the cargo description and whether you need a full container or LCL.",
+    "pitfall_tip": "客户写 Los Angeles 时，实际卸港、卸机机场和送货地址可能是三个不同地点。"
+  },
+  {
+    "anchor_id": "own_advantage",
+    "senior_summary": "有直签时先把快船和常规直航放到同一费用范围比较，列清港到港时间和截关。考虑 LA/LB 互换时，先问收货方能否接受，再核拖车和当地费用。",
+    "adoptable_snippet": "We can compare a faster direct sailing with a standard direct option and show the transit, cutoffs, and local charges for each. If Long Beach also works for your delivery, we'll check the total cost for that option, subject to space & rate confirmation.",
+    "pitfall_tip": "只比较 LA 和 LB 的海运费，码头和拖车差额可能把节省吃掉。"
+  },
+  {
+    "anchor_id": "external_partner",
+    "senior_summary": "合作价命中后先向合作方确认该船期仍有舱、报价还有效，并把海运费含哪些附加费逐项过一遍。回客户只说明服务和费用范围。",
+    "adoptable_snippet": "We've identified a partner option for this lane and will reconfirm space, rate validity, and the included charges for the requested sailing. We'll send the breakdown once those items are confirmed.",
+    "pitfall_tip": "系统里查得到的运价仍要复核具体航次，现存报价不能代替承运人确认。"
+  },
+  {
+    "anchor_id": "external_sourcing",
+    "senior_summary": "偏港缺资源时先稳住客户，请商务拿脱敏航线、件重尺、箱型、货好日去询价。同一封询价单要求反馈直航或中转、预计时效、截关和当地费用。",
+    "adoptable_snippet": "We're checking a separate routing to your requested port, including any transshipment, cutoffs, and destination charges. Could you confirm the cargo-ready date and total packed weight?",
+    "pitfall_tip": "转发客户整封原邮件时，采购联系人和附件抬头可能一并流出。"
+  },
+  {
+    "anchor_id": "cost_approval",
+    "senior_summary": "遇到同行压价，先核对对方报价包不包当地费，再问实单货好日和后续量。确有合作潜力才按首票和指定船期报主管申请，回复留在可争取支持的口径。",
+    "adoptable_snippet": "Could you confirm the cargo-ready date and your expected monthly volume? With those details, I can ask our pricing team about first-shipment support and come back with the applicable terms.",
+    "pitfall_tip": "先给客户承诺跟价再倒推成本，容易在附加费和超期费上把首票变成亏损。"
+  },
+  {
+    "anchor_id": "ocean-cutoff-vgm-si-cy",
+    "senior_summary": "拿到订舱确认后，把 SI 补料、VGM 提交和重柜完成进场的三条截止时间分开盯。改船后逐项用新船期和当地时区重核。",
+    "adoptable_snippet": "Please send the SI and VGM by their respective cutoffs and make sure the loaded container is gated in before the CY cutoff. All three deadlines are in the terminal's local time.",
+    "pitfall_tip": "只盯重柜进场时间，补料或 VGM 早一步截掉也可能上不了船。"
+  },
+  {
+    "anchor_id": "section-301-hts",
+    "senior_summary": "报价涉及美国税费时，把 HS6 当成初筛。请进口方或报关行按货物功能确认 10 位 HTSUS，再用原产地、进口日期和 Chapter 99 查 Section 301 与适用排除。",
+    "adoptable_snippet": "Could your importer or U.S. customs broker confirm the 10-digit HTSUS classification and whether Section 301 duties apply based on the country of origin and expected entry date? Please flag any applicable Chapter 99 provision or exclusion.",
+    "pitfall_tip": "从六位 HS 直接套 Section 301 税率，容易漏判 Chapter 99 或排除条款。"
+  },
+  {
+    "anchor_id": "la-lb-free-dd",
+    "senior_summary": "LA/LB 谈免期时先问船司能否给 14 天合并 Free D&D，再落到起算点、自然日或工作日、末免日和还箱点。Chassis 单独核费。",
+    "adoptable_snippet": "We can ask the carrier for 14 days of combined demurrage and detention free time at LA or Long Beach and confirm how the days are counted. Chassis charges will be quoted separately.",
+    "pitfall_tip": "把合并免期读成堆存和用箱各 14 天，实际能用的时间会被算长一倍。"
+  },
+  {
+    "anchor_id": "fcl-lcl-break-even",
+    "senior_summary": "货量到 12–15 CBM 左右就值得同询一票 20GP 和 LCL。比价时把 W/M、CFS、两端当地费和同一送货范围列齐。",
+    "adoptable_snippet": "At 12 to 15 CBM, we can price a 20GP and LCL for the same pickup and delivery scope. Please send the final packed volume and gross weight so we can compare both options, including local charges.",
+    "pitfall_tip": "只对比基本海运费，会漏掉拼箱目的港拆箱、仓库和最低计费等开销。"
+  },
+  {
+    "anchor_id": "external-rate-intake",
+    "senior_summary": "延伸港的合作价有效期短，入库时把适用航次、中转衔接和已含附加费写透。二次报价前重问舱位和价格，实单截关与有效期一起发客户确认。",
+    "adoptable_snippet": "For the onward port, we'll reconfirm space, which surcharges are included, and the short validity window for the requested sailing. We'll send the applicable cutoff and quote expiration once the partner confirms them.",
+    "pitfall_tip": "看到 All-in 也要问是否含内支线费和目的港费，延伸港常在这两项补差价。"
+  },
+  {
+    "anchor_id": "hbl-mbl-release",
+    "senior_summary": "到港前把 HBL 和 MBL 的放货状态一起复核，弄清是正本、电放还是海运单，并核收货方身份和目的港代理指令。",
+    "adoptable_snippet": "Please confirm whether you need original bills of lading, telex release, or a sea waybill, and verify the consignee details. We'll coordinate the house and master release instructions with the destination agent.",
+    "pitfall_tip": "只确认 HBL 电放就通知提柜，MBL 层仍扣着时会白跑码头。"
+  },
+  {
+    "anchor_id": "ams-manifest-24h",
+    "senior_summary": "接美线单时先问 AMS 由船司还是有资质的 NVOCC 报，再单独确认进口方委托谁报 ISF。在 SI 截单前把 Shipper 和 Consignee 拼写、地址和品名过一遍，避免舱单发出后再返工。",
+    "adoptable_snippet": "Please confirm the shipper and consignee names and addresses before the shipping instructions cutoff so we can submit the U.S. manifest details on time. Changes after the cutoff may be subject to a carrier amendment fee.",
+    "pitfall_tip": "等到法定装船前 24 小时才交补料，可能已经错过船司更早的 SI 截单。"
+  },
+  {
+    "anchor_id": "pierpass-tmf-chassis-split",
+    "senior_summary": "LA/LB 柜先查卸船码头收不收 PierPASS TMF，再找拖车商确认底盘在哪提还、是否有 Split。做门到门价时把码头费和拖车设备费分开列，客户就知道费用因什么产生。",
+    "adoptable_snippet": "For door-to-door delivery, we'll list any applicable PierPASS TMF, chassis rental, and chassis split charges separately. We'll confirm those items once we know the terminal and chassis pickup and return locations.",
+    "pitfall_tip": "只问底盘日租容易漏掉异地提还的 Split 费，报门到门前要一起问拖车商。"
+  },
+  {
+    "anchor_id": "us-customs-exam-cet-vacis",
+    "senior_summary": "看到查验 hold，先问是 NII 扫描还是要转去查验场开箱卸货。让报关行盯放行，操作同事同步查仓储和箱期，报给客户时分清费用和负责方。",
+    "adoptable_snippet": "If CBP selects the container for an exam, we'll check whether it's a scan or an intensive exam requiring unloading and update the delivery estimate. Please have your broker confirm who will cover any exam, transfer, storage, and applicable demurrage or detention charges.",
+    "pitfall_tip": "向客户承诺固定放行日，遇到扫描升级或查验场排队就容易漏算仓储和 D&D。"
+  },
+  {
+    "anchor_id": "gri-pss-gate-in-rule",
+    "senior_summary": "接到 GRI 或 PSS 调价通知，先核对该票按什么时间认定承运人收货。条款按重柜进场时，拿实际货好日对照码头可进场时间，并留存回执复核旧价。",
+    "adoptable_snippet": "Could you confirm when the cargo will be ready and whether the loaded container can gate in before the GRI or PSS takes effect? If the carrier uses full gate-in to determine the rate, we'll confirm the applicable cutoff and charges with them.",
+    "pitfall_tip": "订舱确认和开船日期都可能与承运人实际收货日不同，跨生效日要核适用条款和进场回执。"
+  }
+]

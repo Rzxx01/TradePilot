@@ -1,0 +1,32 @@
+.results,
+.reference {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.results h3,
+.results p,
+.results blockquote {
+  margin: 0;
+}
+
+.reference {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.reference blockquote {
+  padding: 10px 12px;
+  background: #edf5ef;
+  color: var(--teal-deep);
+  border-radius: 6px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

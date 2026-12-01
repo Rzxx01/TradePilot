@@ -3,8 +3,9 @@ import inquiryJson from "../data/inquiries/samples.json";
 import productJson from "../data/products.json";
 import cardJson from "../data/cards.json";
 import anchorJson from "../data/zhihu-anchors.json";
+import zhihuCacheJson from "../data/zhihu-cache.json";
 import censusJson from "../data/census-851762.json";
-import { InquirySampleSchema, KnowledgeCardSchema, RouteProductSchema } from "../shared/schema";
+import { InquirySampleSchema, KnowledgeCardSchema, RouteProductSchema, ZhihuCacheEntrySchema } from "../shared/schema";
 
 export const inquiries = z.array(InquirySampleSchema).parse(inquiryJson);
 export const products = z.array(RouteProductSchema).parse(productJson);
@@ -19,6 +20,13 @@ export const zhihuAnchors = z.array(z.object({
 }).strict()).refine((anchors) =>
   anchors.every((anchor) => !anchor.card_id || cards.some((card) => card.id === anchor.card_id))
 ).parse(anchorJson);
+
+export type ZhihuAnchor = (typeof zhihuAnchors)[number];
+export const zhihuCache = z.array(ZhihuCacheEntrySchema).refine((entries) => {
+  const ids = new Set(entries.map((entry) => entry.anchor_id));
+  return entries.length === zhihuAnchors.length && ids.size === entries.length
+    && zhihuAnchors.every(({ id }) => ids.has(id));
+}, "知乎缓存必须与检索锚点一一对应").parse(zhihuCacheJson);
 
 const monthIndex = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5));
 const censusMonth = z.object({
