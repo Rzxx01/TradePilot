@@ -348,6 +348,8 @@
 .recalledReviews { display: grid; gap: 7px; margin-block: 6px; padding: 10px; border-left: 3px solid var(--teal); background: #eaf6ef; overflow-wrap: anywhere; }
 .recalledReviews h3 { margin-block: 4px; }
 .recalledReviews p { color: var(--muted); }
+.recalledReviews blockquote, .cardDetails blockquote { margin: 6px 0; overflow-wrap: anywhere; }
+.reviewContent { white-space: pre-line; overflow-wrap: anywhere; }
 .routeForm input, .routeForm textarea { min-width: 0; }
 .trend { margin: 0 0 14px; max-width: 620px; }
 .trend svg { width: 100%; height: auto; }

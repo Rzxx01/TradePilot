@@ -12,7 +12,7 @@ const oceanOrigins = [
   ["CNNSA", /\b(?:CNNSA|Nansha)\b/i],
 ] as const;
 const oceanDestinations = [
-  ["USLAX", /\b(?:USLAX|Los Angeles|LA)\b(?!\s+Airport)/gi],
+  ["USLAX", /\b(?:USLAX|Los Angeles|LA)\b(?!\s+Airport)|洛杉矶(?:港)?/gi],
   ["USLGB", /\b(?:USLGB|Long Beach)\b|\bLB\b/g],
   ["USSAV", /\b(?:USSAV|Savannah)\b/gi],
   ["USNYC", /\b(?:USNYC|New York)\b/gi],
@@ -32,6 +32,8 @@ const airDestinations = [
   ["DFW", /\b(?:DFW|Dallas\s*[/–-]\s*Fort Worth|Dallas Fort Worth)\b/gi],
   ["MIA", /\b(?:MIA|Miami(?: International)?(?: Airport)?)\b/gi],
   ["JFK", /\b(?:JFK|John F\.? Kennedy(?: Airport)?)\b/gi],
+  ["EWR", /\b(?:EWR|Newark Liberty(?: International)? Airport)\b/gi],
+  ["LGA", /\b(?:LGA|LaGuardia(?: Airport)?)\b/gi],
   ["ORD", /\b(?:ORD|Chicago O['’]Hare)\b/gi],
   ["SFO", /\b(?:SFO|San Francisco(?: International)? Airport)\b/gi],
 ] as const;
@@ -51,8 +53,8 @@ const readyDatePattern = new RegExp(
 const toNumber = (raw: string) => Number(raw.replaceAll(",", ""));
 const toCount = (raw: string) => countWords.indexOf(raw.toLowerCase()) > 0 ? countWords.indexOf(raw.toLowerCase()) : toNumber(raw);
 const todayInChina = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
-const airRequest = /\b(?:air\s*(?:freight|quote|cargo|shipment)|by air|(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+)?flight)\b/i;
-const oceanRequest = /\b(?:ocean\s+(?:freight|FCL|LCL)|sea\s*(?:freight|quote|shipment)|by sea|FCL|LCL|vessel)\b/i;
+const airRequest = /\b(?:air\s*(?:freight|quote|cargo|shipment)|air\s+to|by air|(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+)?flight)\b|空运/i;
+const oceanRequest = /\b(?:ocean\s+(?:freight|FCL|LCL)|sea\s*(?:freight|quote|shipment)|by sea|FCL|LCL|vessel)\b|海运/i;
 const packageMeasure = /\bper[- ](?:package|carton|pallet|piece)\b/i;
 const weightPattern = /\b(\d[\d,]*(?:\.\d+)?)\s*(kg(?:s)?|kilograms?|lb(?:s)?|pounds?)\b/gi;
 const volumePattern = /\b(\d[\d,]*(?:\.\d+)?)\s*(cbm|m[³3]|cft|cu\.?\s*ft\.?|ft[³3])(?=\s|[.,;)]|$)/gi;
@@ -82,6 +84,13 @@ function destinations(text: string, terminals: Terminals) {
 }
 
 function transportConflict(body: string) {
+  const packing = body.match(/^[ \t]*(?:packing list|箱单)\s*[:：][^\r\n]+/im);
+  if (packing?.index !== undefined && oceanRequest.test(packing[0])) {
+    const message = body.slice(0, packing.index).match(/^[ \t]*(?:customer email|客户邮件)\s*[:：]([\s\S]+)$/im);
+    if (message?.index !== undefined && (airRequest.test(message[1]) || /\bcourier\b|快递/i.test(message[1]))) {
+      return body.slice(message.index, packing.index + packing[0].length).trim();
+    }
+  }
   const declared = body.match(/\b(?:marked|listed|labell?ed|classified)\s+as\s+((?:ocean(?:\s+FCL)?|sea\s+freight|FCL|LCL)|air(?:\s*freight)?)\b/i);
   if (!declared) return null;
   const opposite = /^air/i.test(declared[1]) ? body.match(oceanRequest) : body.match(airRequest);
@@ -192,11 +201,15 @@ export function inquiryText(input: InquiryInput) {
 }
 
 export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): InquiryAnalysis {
-  const { pod, commodity, container, incoterm, isf_filer } = result;
+  const { commodity, container, incoterm, isf_filer } = result;
   const conflict = transportConflict(input.body);
   const transport_mode = conflict ? null : result.transport_mode;
   const air = transport_mode?.value === "air";
   const text = shipmentText(input);
+  const areaEvidence = air && text.match(/\b(?:(?:air\s+to\s+)?NYC|New York(?: area)?)\b|纽约(?:地区)?/i)?.[0];
+  const explicitAirports = areaEvidence ? destinations(text, airDestinations) : null;
+  const requiresAirport = Boolean(areaEvidence && !explicitAirports?.value.some((code) => ["JFK", "EWR", "LGA"].includes(code)));
+  const pod = areaEvidence ? explicitAirports : result.pod;
   const airports = air ? quotedAirOrigins(text) : null;
   const pol = airports?.first ?? result.pol;
   const originOptions = airports?.options;
@@ -263,7 +276,7 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     dimension_groups?.find(({ value }) => value.unit === "in")?.evidence_text, volume?.value.unit === "cft" && volume.evidence_text]
     .find((value): value is string => typeof value === "string");
   const checks: [boolean | null | undefined, InquiryMissingField][] = [
-    [!transport_mode, "运输方式"], [!pol, "起运港／机场"], [!pod, "目的港／机场"], [!commodity, "品名"],
+    [!transport_mode, "运输方式"], [!pol, "起运港／机场"], [!pod || requiresAirport, "目的港／机场"], [!commodity, "品名"],
     [!pieces, "件数"], [!gross_weight, "总毛重及单位"], [(air || !!conflict) && !dimensions && !groupedVolume, "单件尺寸及单位"],
     [!air && !volume && !dimensions && !groupedVolume, "体积"], [ocean && !container, "箱型与箱量"],
     [!cargo_ready_date || ambiguousDate || !!hasPastSchedule, "明确的货好日"], [!incoterm, "贸易条款及交接地点"],
@@ -279,6 +292,10 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
   if (originOptions) warnings.push({
     code: "origin_options", message: "客户询价涉及多个起运机场，请分别核价：" + originOptions.codes.join(" / ") + "。",
     evidence_text: originOptions.evidence,
+  });
+  if (requiresAirport) warnings.push({
+    code: "destination_area", message: "NYC 是纽约地区，请核实客户指定的到达机场，例如 JFK、EWR 或 LGA，再核价。",
+    evidence_text: areaEvidence || null,
   });
   if (packingMismatch) warnings.push({
     code: "packing_confirmation", message: "所报总毛重与总体积的比例很低，请核实件数和整票实测重量、体积及单位。",
@@ -315,7 +332,7 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     code: "isf", message: "核对 ISF 10+2 的 ISF Importer 与申报代理，一般货物应在境外装船前 24 小时提交主要数据。",
     evidence_text: isf_filer?.evidence_text ?? pod?.evidence_text ?? null,
   });
-  return { ...result, transport_mode, pol, pieces, dimensions, dimension_groups, gross_weight, volume, chargeable_weight_kg, cargo_ready_date, special_cargo, missing_fields, warnings };
+  return { ...result, transport_mode, pol, pod, pieces, dimensions, dimension_groups, gross_weight, volume, chargeable_weight_kg, cargo_ready_date, special_cargo, missing_fields, warnings };
 }
 
 export function analyzeLocally(input: InquiryInput): InquiryAnalysis {

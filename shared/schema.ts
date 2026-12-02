@@ -77,7 +77,7 @@ const inquiryFields = z.object({
 
 export const InquiryWarningCodeSchema = z.enum([
   "ambiguous_date", "imperial_units", "fcc", "air_chargeable_weight", "battery_magnetism", "isf",
-  "transport_conflict", "origin_options", "packing_confirmation", "past_schedule",
+  "transport_conflict", "origin_options", "destination_area", "packing_confirmation", "past_schedule",
 ]);
 export const InquiryAnalysisSchema = inquiryFields.extend({
   dimension_groups: z.array(evidence(dimensions.extend({ pieces: count })).unwrap()).min(2).optional(),
@@ -245,6 +245,14 @@ export const KnowledgeCardSchema = z.object({
   summary: text,
   content: text,
   tags: z.array(text).min(1),
+  review_details: z.object({
+    scenario: text,
+    evidence: text,
+    actions: text,
+    outcome: text,
+    english: text.optional(),
+    topics: z.array(text).max(8),
+  }).strict().optional(),
   source_type: z.enum(["system", "user_review"]),
   official_url: referenceUrl.nullable(),
   zhihu_url: referenceUrl.nullable(),
@@ -311,6 +319,7 @@ export const DemoOrderSchema = z.object({
     label: text,
     scheduled_at: timestamp.nullable(),
     confirmed_at: timestamp.nullable(),
+    evidence_reference: text.max(160).optional(),
   }).strict()),
 }).strict();
 export type DemoOrder = z.infer<typeof DemoOrderSchema>;

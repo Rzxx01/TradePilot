@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { arrivalDate, customerCopyIssue, deskStrategies, matchingApproval, routePrefill, sourcingText, type FirstShipmentApproval } from "../lib/desk-business";
-import { createOrder, inquiryScenes, matchingReviews, sceneTags } from "../lib/fulfillment";
+import { confirmOrderNode, createOrder, inquiryScenes, matchingReviews, sceneTags } from "../lib/fulfillment";
 import { analyzeLocally } from "../lib/rules/inquiry-check";
 import { buildOceanDemoOrder } from "../lib/rules/ocean-milestones";
+import { draftInquiryReply } from "../lib/rules/inquiry-reply";
 import { checkRisk } from "../lib/rules/risk-check";
 import { census851762, Census851762Schema, inquiries, products } from "../lib/seed-data";
 import { DemoOrderSchema, type KnowledgeCard, type RouteProduct } from "../shared/schema";
@@ -108,6 +109,38 @@ test("B fulfillment plans use the destination zone and reject late filing or car
   assert.throws(() => buildOceanDemoOrder({ ...products[0], etd: "2026-12-31" },
     { confirmedAt: "2026-12-30T13:00:00+08:00" }), /至少 24 小时前申报/);
   assert.throws(() => buildOceanDemoOrder(product, { confirmedAt: "2026-12-31T09:01:00+08:00" }), /时间倒挂/);
+});
+
+test("A separates planned ETD from evidenced ATD and keeps filing independent", () => {
+  const order = buildOceanDemoOrder(products[0]);
+  const now = new Date("2027-01-03T09:00:00+08:00");
+  const atd = "2027-01-02T13:15+08:00";
+  const departure = (candidate: typeof order) => candidate.nodes.find(({ key }) => key === "departure")!;
+  assert.equal(departure(order).confirmed_at, null);
+  assert.throws(() => confirmOrderNode(order, "departure", atd, " ", now), /凭据/);
+  assert.throws(() => confirmOrderNode(order, "departure", "2027-01-02T13:15", "ATD-DEMO", now), /时区/);
+  assert.throws(() => confirmOrderNode(order, "departure", "2027-01-03T09:01+08:00", "ATD-DEMO", now), /还未到/);
+  const actual = DemoOrderSchema.parse(confirmOrderNode(order, "departure", atd, " ATD-DEMO ", now));
+  assert.equal(departure(actual).scheduled_at, departure(order).scheduled_at);
+  assert.equal(departure(actual).confirmed_at, "2027-01-02T13:15:00+08:00");
+  assert.equal(departure(actual).evidence_reference, "ATD-DEMO");
+  assert.equal(actual.nodes.find(({ key }) => key === "isf_ams")?.confirmed_at, null);
+  assert.strictEqual(confirmOrderNode(actual, "departure", atd, "OTHER", now), actual);
+});
+
+test("A grounds the NYC airport question and preserves separate mail and packing-list modes", () => {
+  const area = analyzeLocally({ body: "Air to NYC from SZX. Please quote 4 cartons of networking equipment." });
+  assert.equal(area.transport_mode?.value, "air");
+  assert.equal(area.pod, null);
+  assert.equal(area.warnings.find(({ code }) => code === "destination_area")?.evidence_text, "Air to NYC");
+  assert.match(draftInquiryReply(area).en, /preferred arrival airport in the New York area/);
+  assert.deepEqual(analyzeLocally({ body: "Air to NYC via the requested destination EWR." }).pod?.value, ["EWR"]);
+  assert.deepEqual(analyzeLocally({ body: "海运去洛杉矶港" }).pod?.value, ["USLAX"]);
+  const body = "Customer email: Please quote air freight or courier.\nPacking list: Shipping by sea.";
+  const conflict = analyzeLocally({ body });
+  assert.equal(conflict.transport_mode, null);
+  assert.equal(conflict.warnings.find(({ code }) => code === "transport_conflict")?.evidence_text, body);
+  assert.match(draftInquiryReply(conflict).en, /while the packing list mentions sea freight/);
 });
 
 test("Census validates B's latest release, preserves the empty-data contract, and checks share and year-over-year values", () => {

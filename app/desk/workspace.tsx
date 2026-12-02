@@ -28,7 +28,7 @@ const fieldNames = {
 const warningNames = {
   ambiguous_date: "货好日歧义", imperial_units: "英制单位", fcc: "FCC 无线核验",
   air_chargeable_weight: "空运计费重 1:167", battery_magnetism: "UN38.3 与磁检", isf: "ISF 10+2",
-  transport_conflict: "运输方式冲突", origin_options: "多个起运机场",
+  transport_conflict: "运输方式冲突", origin_options: "多个起运机场", destination_area: "目的机场待确认",
   packing_confirmation: "件重尺待复核", past_schedule: "拟订船期已过期",
 };
 const riskNames = {
@@ -36,7 +36,7 @@ const riskNames = {
   suspicious_link: "可疑外链", payment_change_pressure: "收款账户变更",
 };
 const warningAnchors: Partial<Record<keyof typeof warningNames, string>> = {
-  transport_conflict: "terminals", origin_options: "terminals",
+  transport_conflict: "terminals", origin_options: "terminals", destination_area: "terminals",
   packing_confirmation: "imperial_units", past_schedule: "ocean-cutoff-vgm-si-cy",
 };
 
@@ -269,6 +269,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
               <button type="button" className="inline-action" onClick={() => openKnowledge(warningAnchors[item.code] ?? item.code)}>
                 <BookOpen size={13} />查相关经验
               </button>
+              {item.code === "destination_area" && <Link href="/hub?card=nyc-arrival-airport" className="inline-action">查看纽约机场核对卡</Link>}
             </article>)}
           </div>
         </Card>

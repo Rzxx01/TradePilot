@@ -159,7 +159,9 @@ export function HubWorkspace({ products, cards, anchors, initialCard, prefill }:
               <p className={styles.knowledgeSummary}>{card.summary}</p>
               <details className={styles.cardDetails} open={card.id === cardId || undefined}>
                 <summary>业务要点</summary>
-                <p>{card.content}</p>
+                <p className={styles.reviewContent}>{card.content}</p>
+                {card.review_details?.english && <blockquote lang="en">{card.review_details.english}</blockquote>}
+                {!!card.review_details?.topics.length && <p className="muted">{card.review_details.topics.join(" · ")}</p>}
               </details>
               <div className={styles.knowledgeLinks}>
                 {anchors.some((anchor) => anchor.card_id === card.id) && <Button size="sm" variant="secondary"
