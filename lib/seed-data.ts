@@ -33,9 +33,12 @@ const censusMonth = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   china_import_usd: z.number().int().nonnegative(),
   world_import_usd: z.number().int().nonnegative(),
+  china_share_pct: z.number().min(0).max(100).nullable(),
   china_yoy_pct: z.number().min(-100).nullable(),
   world_yoy_pct: z.number().min(-100).nullable(),
-}).strict().refine((month) => month.china_import_usd <= month.world_import_usd);
+}).strict().refine(({ china_import_usd, world_import_usd, china_share_pct }) => china_import_usd <= world_import_usd
+  && (world_import_usd === 0 ? china_share_pct === null : china_share_pct !== null
+    && Math.abs(china_share_pct - china_import_usd / world_import_usd * 100) <= 0.00501), "中国占比须与同月进口额一致");
 
 const censusEndpoint = "https://api.census.gov/data/timeseries/intltrade/imports/hs";
 
@@ -67,7 +70,7 @@ export const Census851762Schema = z.object({
     const previous = base[`${region}_import_usd`];
     const reported = row[`${region}_yoy_pct`];
     return previous === 0 ? reported === null : reported !== null
-      && Math.abs(reported - (row[`${region}_import_usd`] / previous - 1) * 100) <= 0.11;
+      && Math.abs(reported - (row[`${region}_import_usd`] / previous - 1) * 100) <= 0.00501;
   });
 }), "Census 同比须与上年同月的进口额一致");
 

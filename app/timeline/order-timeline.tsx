@@ -5,8 +5,9 @@ import { useState } from "react";
 
 import { Badge, Button } from "@/components/ui";
 import { ReviewCardForm } from "@/components/review-card";
-import { milestonesByMode, sceneTags } from "@/lib/fulfillment";
+import { sceneTags } from "@/lib/fulfillment";
 import { addOrder, listOrders, useLocalAssets } from "@/lib/local-store";
+import { OCEAN_MILESTONE_TEMPLATES } from "@/lib/rules/ocean-milestones";
 
 import styles from "../workspace-modules.module.css";
 
@@ -16,6 +17,24 @@ const dateTime = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
 });
 
+const nodeNotes: Record<string, string> = {
+  booking: "按承运人的书面回执确认舱位及班次。",
+  empty_pickup: "按提空指示核对车队、装柜及重箱返场。",
+  isf_ams: "分别核对 ISF 与 AMS 的责任方、实际装船计划及申报回执。",
+  cutoff: "按各自的补料、VGM 和进港通知核对实际截止时间。",
+  cargo_acceptance: "复核交仓时限、件重尺及适用的带电和磁性文件。",
+  delivery_empty_return: "以承运人确认的免期、到货通知及实际放行时间为准。",
+};
+
+function plannedTime(value: string) {
+  const time = value.slice(11, 16);
+  const day = value.slice(0, 10);
+  const offset = value.slice(-6);
+  if (time === "00:00" && offset === "+08:00") return `计划日期 ${day}`;
+  return offset.startsWith("-") ? `计划 ${day} ${time} 目的地当地时间（UTC${offset}）`
+    : `计划 ${dateTime.format(new Date(value))} 北京时间`;
+}
+
 export function OrderTimeline({ initialOrder }: { initialOrder?: string }) {
   const { orders, knowledgeCards } = useLocalAssets();
   const [orderId, setOrderId] = useState(initialOrder ?? "");
@@ -23,13 +42,7 @@ export function OrderTimeline({ initialOrder }: { initialOrder?: string }) {
   const order = orders.find((item) => item.id === orderId) ?? orders.at(-1);
   const mode = order?.product.transport_mode ?? "ocean";
   const ModeIcon = mode === "air" ? Plane : Ship;
-  const templates = milestonesByMode[mode];
-  const milestones = order
-    ? order.nodes.map((node) => ({
-        ...node,
-        notes: templates.find(({ key }) => key === node.key)?.notes,
-      }))
-    : templates.filter(({ key }) => key !== "deal").map((node) => ({ ...node, confirmed_at: null, scheduled_at: null }));
+  const milestones = order?.nodes ?? OCEAN_MILESTONE_TEMPLATES.map((node) => ({ ...node, confirmed_at: null, scheduled_at: null }));
 
   function confirmMilestone(key: string) {
     const current = listOrders().find((item) => item.id === order?.id);
@@ -75,8 +88,9 @@ export function OrderTimeline({ initialOrder }: { initialOrder?: string }) {
                 </span>
                 <div>
                   <strong>{milestone.label}</strong>
-                  {milestone.notes && <p className={styles.secondary}>{milestone.notes}</p>}
-                  {milestone.scheduled_at && <time className={styles.secondary} dateTime={milestone.scheduled_at}>计划日期 {milestone.scheduled_at.slice(0, 10)}</time>}
+                  {nodeNotes[milestone.key] && <p className={styles.secondary}>{nodeNotes[milestone.key]}</p>}
+                  {milestone.scheduled_at ? <time className={styles.secondary} dateTime={milestone.scheduled_at}>{plannedTime(milestone.scheduled_at)}</time>
+                    : order && !milestone.confirmed_at && <p className={styles.secondary}>计划时间待核</p>}
                   {milestone.confirmed_at && <time className={styles.secondary} dateTime={milestone.confirmed_at}>记录于 {dateTime.format(new Date(milestone.confirmed_at))} 北京时间</time>}
                   {order && !milestone.confirmed_at && <Button size="sm" variant="ghost" onClick={() => confirmMilestone(milestone.key)}
                     aria-label={`确认节点 ${milestone.label}`}>确认节点</Button>}

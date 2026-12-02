@@ -10,17 +10,11 @@ export function deskStrategies(analysis: InquiryAnalysis, email: string, externa
   if (!mode || !origin || !pod || (mode === "ocean" && !analysis.container)
     || analysis.warnings.some(({ code }) => code === "transport_conflict" || code === "origin_options")) return [];
 
-  const sender = email.match(/^From:\s*([^\n<]+)/im)?.[1]?.trim().replace(/^"|"$/g, "");
-  const signature = email.match(/^(?:best(?: regards)?|kind regards|regards|sincerely|thanks|thank you),?\s*\r?\n([^\n]+)(?:\r?\n([^\n]+))?/im);
-  let commodity = analysis.commodity?.value;
-  for (const name of [sender, signature?.[1]?.trim(), signature?.[2]?.trim()]) {
-    if (name && commodity) commodity = commodity.replaceAll(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), " ");
-  }
   const ready = analysis.cargo_ready_date?.value;
   const declaredCutoff = email.match(/\b(?:latest|target)\s+(?:CY\s+)?cut[- ]?off(?:\s+date)?\s*[:：]?\s*(\d{4}-\d{2}-\d{2})\b/i)?.[1];
   const targetPrice = email.match(/\b(?:target (?:rate|price)|our budget|can you (?:offer|do))\s*(?:is\s+|[:：]\s*)?(?:USD\s*|US\$\s*|\$\s*)(\d+(?:,\d{3})*(?:\.\d+)?)/i)?.[1];
   return evaluateRouteStrategy({
-    transport_mode: mode, pol: origin, pod, asOf, externalRoutes, commodity,
+    transport_mode: mode, pol: origin, pod, asOf, externalRoutes, commodity: analysis.commodity?.value,
     hs6_candidates: analysis.hs6_candidates?.value,
     container: analysis.container?.value, pieces: analysis.pieces?.value, gross_weight: analysis.gross_weight?.value,
     dimensions: analysis.dimensions?.value, volume: analysis.volume?.value, chargeable_weight_kg: analysis.chargeable_weight_kg?.value,

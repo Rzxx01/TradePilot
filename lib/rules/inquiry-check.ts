@@ -1,5 +1,5 @@
 import type { InquiryAnalysis, InquiryInput } from "../../shared/schema";
-import { cargoMentions } from "./inquiry-cargo";
+import { cargoMentions, genericCommodityPattern } from "./inquiry-cargo";
 import type { InquiryMissingField } from "./inquiry-reply";
 
 const oceanOrigins = [
@@ -329,7 +329,7 @@ export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
   const transport_mode = isAir ? evidence("air" as const, air[0]) : ocean ? evidence("ocean" as const, ocean[0]) : null;
   const pol = origin(text, isAir ? airOrigins : oceanOrigins);
   const pod = destinations(text, isAir ? airDestinations : oceanDestinations);
-  const commodity = textEvidence(text.match(/\b(?:Wi-?Fi routers?|wireless routers?|Bluetooth headsets?|(?:100%\s+)?cotton thread|food shipment|network(?:ing)? (?:equipment|switches)|(?:electronic|industrial) (?:goods|equipment|components|controllers|modules|sensors)|power adapters?|consumer electronics|electronics|lithium[- ]ion batter(?:y|ies)|LED (?:lights?|fixtures?)|printed circuit boards?|tablets?|laptops?|furniture|apparel)\b/i)
+  const commodity = textEvidence(text.match(genericCommodityPattern)
     ?? text.match(/\b(?:commodity|description of goods|goods)\s*:\s*([^,\r\n;]{2,100})/i));
   const explicitHs = text.match(/\bHS(?:\s*(?:6|code))?\s*[:#]?\s*(\d{6})(?:\.\d{2,4})?\b/i);
   const hs6_candidates = explicitHs ? evidence([explicitHs[1]], explicitHs[0])

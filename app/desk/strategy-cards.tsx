@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, Copy, Plane, Ship } from "lucide-react";
 import { useRef, useState } from "react";
+import { z } from "zod";
 import { Badge, Button, Input, Textarea } from "@/components/ui";
 import { approvedFirstShipment, routeOptions, sourcingText, type FirstShipmentApproval } from "@/lib/desk-business";
 import { canReleaseQuote, customerChecks, negotiationReply } from "@/lib/rules/route-strategy";
@@ -80,12 +81,13 @@ function CostApproval({ strategy, inquiryId, ready, approval, onApproval, onDraf
   const [verified, setVerified] = useState(false);
   const product = strategy.evaluated_product;
   const approved = approvedFirstShipment(approval);
+  const declined = approval?.supervisor_approval === "declined";
   const sameScope = rate !== "" && canReleaseQuote(Number(rate), product.cost_floor_usd, approved);
-  const canUseRate = sameScope && (!approval || approved);
-  const validReady = ready && /^\d{4}-\d{2}-\d{2}$/.test(ready) && ready <= product.cut_off;
-  const eligible = profile === "high_potential_direct" || profile === "existing";
+  const canUseRate = sameScope && approval?.supervisor_approval !== "pending";
+  const validReady = Boolean(ready && z.iso.date().safeParse(ready).success && ready <= product.cut_off);
+  const eligible = profile !== "price_shopper";
   function requestApproval() {
-    if (!strategy.approval_card || !validReady || !eligible || !verified || (quantity && (!Number.isInteger(Number(quantity)) || Number(quantity) < 1))) return;
+    if (!strategy.approval_card || !ready || !validReady || !eligible || !verified || (quantity && (!Number.isInteger(Number(quantity)) || Number(quantity) < 1))) return;
     onApproval({ ...strategy.approval_card, inquiryId, cargo_ready_date: ready,
       customer_profile: profile, expected_monthly_units: quantity ? Number(quantity) : null, rationale: customerChecks[profile] });
   }
@@ -108,20 +110,24 @@ function CostApproval({ strategy, inquiryId, ready, approval, onApproval, onDraf
       </>}
     </>}
     {approval && <div className={styles.internal}>
-      <h4>首单成本价特批卡 <Badge tone={approved ? "accent" : "warning"}>{approved ? "已记录主管批准" : "待主管审批"}</Badge></h4>
+      <h4>首单成本价特批卡 <Badge tone={approved ? "accent" : declined ? "danger" : "warning"}>{approved ? "已记录主管批准" : declined ? "已记录主管驳回" : "待主管审批"}</Badge></h4>
       <p>{product.pol} → {product.pod} · {product.carrier_service} · 货好日 {approval.cargo_ready_date} · ETD {approval.sailing_etd}</p>
       <p>仅限本询盘首单 · 产品 {approval.product_id}{approval.expected_monthly_units ? ` · 预计月量 ${approval.expected_monthly_units}` : ""}</p>
-      {approved ? <p>内部批准凭证 {approval.reference}</p> : <>
+      {approved ? <p>内部批准凭证 {approval.reference}</p> : declined ? <p>首单成本支持未获批准。可按常规报价重新评估。</p> : <>
         <label>主管批准凭证 <Input value={reference} maxLength={120} onChange={(event) => setReference(event.target.value)} placeholder="录入已取得的批准回执编号" /></label>
-        <Button variant="secondary" size="sm" disabled={!reference.trim()} onClick={() => onApproval({
-          ...approval, supervisor_approval: "approved", reference: reference.trim(),
-        })}>记录已取得的主管批准</Button>
+        <div className={styles.badgeRow}>
+          <Button variant="secondary" size="sm" disabled={!reference.trim()} onClick={() => onApproval({
+            ...approval, supervisor_approval: "approved", reference: reference.trim(),
+          })}>记录已取得的主管批准</Button>
+          <Button variant="secondary" size="sm" onClick={() => onApproval({ ...approval, supervisor_approval: "declined" })}>记录主管驳回</Button>
+        </div>
       </>}
     </div>}
     <p className="muted">内部 · 底价 USD {product.cost_floor_usd}／{costUnit(product)} · 等于底价须核对本票主管批准。</p>
     <label>拟对客运价 (USD／{costUnit(product)}) <Input type="number" min="0" step="0.01" value={rate} onChange={(event) => setRate(event.target.value)} /></label>
     {rate !== "" && <p className={!canUseRate ? "error-text" : "muted"} role="status">{Number(rate) < product.cost_floor_usd ? "低于底价，已拦截。"
-      : !canUseRate ? "审批待核，只能发送条件式议价意向。" : "已通过本票底价检查，运价和舱位仍待确认。"}</p>}
+      : !canUseRate ? declined ? "首单支持未获批准，等于底价的报价已拦截。" : "审批待核，只能发送条件式议价意向。"
+        : "已通过本票底价检查，运价和舱位仍待确认。"}</p>}
     {canUseRate && <div><Button variant="secondary" size="sm" onClick={() => {
       const lane = `${product.pol} → ${product.pod}`;
       onDraft(`${lane}, ETD ${product.etd}: indicative freight USD ${Number(rate)} per ${costUnit(product)}, subject to space and rate confirmation.`,

@@ -188,8 +188,8 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
         addOrder(createOrder(`TP-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, inquiryId, selected, analysis, new Date().toISOString()));
       }
       setSelected(null);
-    } catch {
-      setOrderError("订单未保存，请检查浏览器存储权限后重试。");
+    } catch (error) {
+      setOrderError(error instanceof RangeError ? error.message : "订单未保存，请检查浏览器存储权限后重试。");
     }
   }
 

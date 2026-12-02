@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { products } from "../seed-data";
+import { genericCommodityPattern } from "./inquiry-cargo";
 import {
   SourcingRequestSchema, StrategyResultSchema, SupplierEntrySchema,
   type ApprovalCard, type RouteProduct, type SourcingRequest, type StrategyResult,
@@ -95,35 +96,11 @@ function matchesUnit(route: RouteProduct, input: RouteStrategyInput, box: string
   return !threshold || (input.chargeable_weight_kg ?? 0) >= Number(threshold[1]);
 }
 
-const companyEnding = String.raw`(?:\s+(?:Co\.?\s*,?\s*Ltd\.?|Incorporated|Corporation|Limited|Inc\.?|L\.?L\.?C\.?|Ltd\.?|Corp\.?|GmbH|PLC|LLP|Pty\.?\s+Ltd\.?|S\.?A\.?)|股份有限公司|有限责任公司|有限公司)(?![\p{L}\p{N}])`;
-const companyHeader = new RegExp(
-  String.raw`(?:\b(?:for|by|customer|client|consignee|shipper|attn)\.?(?:\s*[:：]\s*|\s+)|(?:客户|收货人|发货人|买方|供货给)\s*[:：]?\s*|(?:[([（,，;；|—–]|\s-\s)\s*)[^()[\]（）;；\r\n]+?` + companyEnding,
-  "giu",
-);
-
 export function sourcingCommodity(commodity?: string) {
-  const cleaned = (commodity ?? "")
-    .replace(/(?:\b(?:customer|client|consignee|shipper|attn|contact)|客户|收货人|发货人|联系人)\s*[:：][^,;，；|\r\n]+/gi, " ")
-    .replace(/(?:mailto:)?[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/giu, " ")
-    .replace(/\b(?:(?:https?|ftp):\/\/|www\.)[^\s<>()\[\],;，；]+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|cn|io|co|biz|gov|edu|example)\b(?:\/[^\s<>()\[\],;，；]*)?/gi, " ")
-    .replace(/\b(?:po|so|order|ref)\.?\s*(?:[:：#＃]|(?:no\.?|number)\s*[:：#＃]?)\s*[\p{L}\p{N}]+(?:[._/-][\p{L}\p{N}]+)*|(?:订单号|订单编号)\s*[:：#＃]?\s*[\p{L}\p{N}]+(?:[._/-][\p{L}\p{N}]+)*/giu, " ")
-    .replace(/(?<![\p{L}\p{N}])(?:(tel(?:ephone)?|phone|mobile|whatsapp|电话|手机)[ \t]*[.:：]?[ \t]*)?(\+?(?:\(\d{1,4}\)|\d)(?:[ \t().-]*\d){6,14})(?:\s*(?:ext\.?|x|转)\s*\d{1,6})?(?![\p{L}\p{N}])/giu,
-      (match, label: string | undefined, number: string) => {
-        const digits = number.replace(/\D/g, "");
-        const formatted = /^(?:1[ .-]*)?(?:\(\d{3}\)|\d{3})[ .-]*\d{3}[ .-]*\d{4}$|^1[3-9]\d[ .-]*\d{4}[ .-]*\d{4}$/;
-        return label || number.startsWith("+") || (digits.startsWith("00") && digits.length >= 10)
-          || formatted.test(number) || /^\d{10,15}$/.test(number) ? " " : match;
-      })
-    .replace(companyHeader, (header) => /^[([（]/.test(header) ? header[0] : " ")
-    .replace(/(?:[|—–]|\s-\s)\s*[\p{L}\p{N} .&'’-]+\s+(?:Trading|Retail|Distribution|Logistics|Company|Group|商贸|贸易|物流|集团)\s*$/iu, " ")
-    .replace(/\([\s,;:，；：]*\)|\[[\s,;:，；：]*\]|（[\s,;:，；：]*）/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^[,.;:，。；：|–— -]+|[,.;:，。；：|–— -]+$/g, "")
-    .slice(0, 80)
-    .replace(/[\uD800-\uDBFF]$/u, "")
-    .trimEnd();
-  return /[\p{L}\p{N}]/u.test(cleaned) ? cleaned : "Commodity to be confirmed";
+  const normalized = commodity?.normalize("NFKC").replace(/\S+@\S+|\b(?:https?:\/\/|www\.)\S+/gi, " ");
+  return normalized?.match(genericCommodityPattern)?.[0]
+    ?? normalized?.match(/网络交换机|无线路由器|路由器|蓝牙耳机|电子元件|工业设备|消费电子|锂离子电池|印刷电路板|家具|服装|棉线/)?.[0]
+    ?? "Commodity to be confirmed";
 }
 
 function sourcingReadyDate(raw: string | null) {

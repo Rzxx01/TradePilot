@@ -8,10 +8,203 @@
     "value_field": "GEN_VAL_MO",
     "currency": "USD",
     "target_months": 24,
-    "status": "api_key_required",
-    "retrieved_at": null,
-    "method": "选择中国与全球均已发布的最新连续 24 个月。使用 GEN_VAL_MO 的当月一般进口海关价值，按同一 HS6 和月份取中国（CTY_CODE=5700）与美国自全球进口合计，使用官方全国合计口径。同比为相对上年同月的百分比变化，额外回溯前 12 个月作基数；零或缺失基数记为 null。",
-    "note": "官方月度查询返回 HTTP 302，跳转至 missing_key.html。当前没有已验证的真实观测值。"
+    "status": "official",
+    "retrieved_at": "2026-12-02T03:36:00.000Z",
+    "method": "使用相同 HS6 的 GEN_VAL_MO 当月一般进口海关价值。中国取 CTY_CODE=5700，全球取官方全国口径的全来源合计行。选取最新连续 24 个共有月份。中国占比为中国进口额／全球进口额，同比为相对上年同月的变化率。分母为零或缺失时记为 null。",
+    "note": "百分比保留两位小数。"
   },
-  "months": []
+  "months": [
+    {
+      "month": "2024-10",
+      "china_import_usd": 625975404,
+      "world_import_usd": 5741308340,
+      "china_share_pct": 10.9,
+      "china_yoy_pct": 0.13,
+      "world_yoy_pct": 23.18
+    },
+    {
+      "month": "2024-11",
+      "china_import_usd": 606136326,
+      "world_import_usd": 5014103593,
+      "china_share_pct": 12.09,
+      "china_yoy_pct": -10.23,
+      "world_yoy_pct": 7.96
+    },
+    {
+      "month": "2024-12",
+      "china_import_usd": 695198901,
+      "world_import_usd": 5210237217,
+      "china_share_pct": 13.34,
+      "china_yoy_pct": 2.41,
+      "world_yoy_pct": 12.55
+    },
+    {
+      "month": "2025-01",
+      "china_import_usd": 690522429,
+      "world_import_usd": 5467369200,
+      "china_share_pct": 12.63,
+      "china_yoy_pct": -2.61,
+      "world_yoy_pct": 30.12
+    },
+    {
+      "month": "2025-02",
+      "china_import_usd": 429954683,
+      "world_import_usd": 4626132032,
+      "china_share_pct": 9.29,
+      "china_yoy_pct": -32.45,
+      "world_yoy_pct": 22.95
+    },
+    {
+      "month": "2025-03",
+      "china_import_usd": 527603407,
+      "world_import_usd": 6236300692,
+      "china_share_pct": 8.46,
+      "china_yoy_pct": -5.96,
+      "world_yoy_pct": 64.15
+    },
+    {
+      "month": "2025-04",
+      "china_import_usd": 455834774,
+      "world_import_usd": 6132321601,
+      "china_share_pct": 7.43,
+      "china_yoy_pct": -28.6,
+      "world_yoy_pct": 45.33
+    },
+    {
+      "month": "2025-05",
+      "china_import_usd": 443948278,
+      "world_import_usd": 6343467814,
+      "china_share_pct": 7,
+      "china_yoy_pct": -27.33,
+      "world_yoy_pct": 54.76
+    },
+    {
+      "month": "2025-06",
+      "china_import_usd": 381479665,
+      "world_import_usd": 6911634460,
+      "china_share_pct": 5.52,
+      "china_yoy_pct": -38.22,
+      "world_yoy_pct": 45.72
+    },
+    {
+      "month": "2025-07",
+      "china_import_usd": 415960929,
+      "world_import_usd": 7538970450,
+      "china_share_pct": 5.52,
+      "china_yoy_pct": -35.88,
+      "world_yoy_pct": 59.1
+    },
+    {
+      "month": "2025-08",
+      "china_import_usd": 445759180,
+      "world_import_usd": 6414660697,
+      "china_share_pct": 6.95,
+      "china_yoy_pct": -28.77,
+      "world_yoy_pct": 38.18
+    },
+    {
+      "month": "2025-09",
+      "china_import_usd": 430027168,
+      "world_import_usd": 7368841772,
+      "china_share_pct": 5.84,
+      "china_yoy_pct": -28.77,
+      "world_yoy_pct": 33.19
+    },
+    {
+      "month": "2025-10",
+      "china_import_usd": 479520519,
+      "world_import_usd": 9253739650,
+      "china_share_pct": 5.18,
+      "china_yoy_pct": -23.4,
+      "world_yoy_pct": 61.18
+    },
+    {
+      "month": "2025-11",
+      "china_import_usd": 394782954,
+      "world_import_usd": 8002014580,
+      "china_share_pct": 4.93,
+      "china_yoy_pct": -34.87,
+      "world_yoy_pct": 59.59
+    },
+    {
+      "month": "2025-12",
+      "china_import_usd": 335945002,
+      "world_import_usd": 9660693132,
+      "china_share_pct": 3.48,
+      "china_yoy_pct": -51.68,
+      "world_yoy_pct": 85.42
+    },
+    {
+      "month": "2026-01",
+      "china_import_usd": 275423582,
+      "world_import_usd": 9623184499,
+      "china_share_pct": 2.86,
+      "china_yoy_pct": -60.11,
+      "world_yoy_pct": 76.01
+    },
+    {
+      "month": "2026-02",
+      "china_import_usd": 251564520,
+      "world_import_usd": 7815810424,
+      "china_share_pct": 3.22,
+      "china_yoy_pct": -41.49,
+      "world_yoy_pct": 68.95
+    },
+    {
+      "month": "2026-03",
+      "china_import_usd": 252386081,
+      "world_import_usd": 10417881091,
+      "china_share_pct": 2.42,
+      "china_yoy_pct": -52.16,
+      "world_yoy_pct": 67.05
+    },
+    {
+      "month": "2026-04",
+      "china_import_usd": 370648478,
+      "world_import_usd": 11213081750,
+      "china_share_pct": 3.31,
+      "china_yoy_pct": -18.69,
+      "world_yoy_pct": 82.85
+    },
+    {
+      "month": "2026-05",
+      "china_import_usd": 285747620,
+      "world_import_usd": 10267172656,
+      "china_share_pct": 2.78,
+      "china_yoy_pct": -35.63,
+      "world_yoy_pct": 61.85
+    },
+    {
+      "month": "2026-06",
+      "china_import_usd": 313350631,
+      "world_import_usd": 12320015958,
+      "china_share_pct": 2.54,
+      "china_yoy_pct": -17.86,
+      "world_yoy_pct": 78.25
+    },
+    {
+      "month": "2026-07",
+      "china_import_usd": 354973282,
+      "world_import_usd": 12406595860,
+      "china_share_pct": 2.86,
+      "china_yoy_pct": -14.66,
+      "world_yoy_pct": 64.57
+    },
+    {
+      "month": "2026-08",
+      "china_import_usd": 427232241,
+      "world_import_usd": 12194411305,
+      "china_share_pct": 3.5,
+      "china_yoy_pct": -4.16,
+      "world_yoy_pct": 90.1
+    },
+    {
+      "month": "2026-09",
+      "china_import_usd": 370744146,
+      "world_import_usd": 13875080991,
+      "china_share_pct": 2.67,
+      "china_yoy_pct": -13.79,
+      "world_yoy_pct": 88.29
+    }
+  ]
 }

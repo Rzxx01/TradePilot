@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { arrivalDate, customerCopyIssue, deskStrategies, matchingApproval, routePrefill, sourcingText, type FirstShipmentApproval } from "../lib/desk-business";
 import { createOrder, inquiryScenes, matchingReviews, sceneTags } from "../lib/fulfillment";
 import { analyzeLocally } from "../lib/rules/inquiry-check";
+import { buildOceanDemoOrder } from "../lib/rules/ocean-milestones";
 import { checkRisk } from "../lib/rules/risk-check";
 import { census851762, Census851762Schema, inquiries, products } from "../lib/seed-data";
 import { DemoOrderSchema, type KnowledgeCard, type RouteProduct } from "../shared/schema";
@@ -29,6 +30,7 @@ test("each port gets its own strategy, with same-day external rates and safe sou
   assert.match(request, /1 × 40HQ/);
   assert.match(request, /9400 kg/);
   assert.doesNotMatch(request, /Harborline|billing|234-4567|ZZ123|13812345678/);
+  assert.match(sourcingText(strategies[1].sourcing_request, "Alex Doe, 72 Sunset Avenue, ref 44X"), /Commodity to be confirmed/);
   const accepted = deskStrategies(analysis, mail.body, [savannah], asOf);
   assert.equal(accepted[1].mode, "外部合作资源命中模式");
   assert.doesNotMatch(accepted[1].customer_reply_en, /SUP-ALPHA|2420|approval/i);
@@ -53,11 +55,14 @@ test("cost-floor copy needs matching first-shipment approval and protects intern
   assert.ok(strategy.approval_card);
   const pending = { ...strategy.approval_card, inquiryId: "inquiry-1" };
   const approved: FirstShipmentApproval = { ...pending, supervisor_approval: "approved", reference: "ACK-8017" };
+  const declined: FirstShipmentApproval = { ...pending, supervisor_approval: "declined" };
   const copy = (body: string, approval: FirstShipmentApproval, inquiry = "inquiry-1", cargoReady = ready) =>
     customerCopyIssue(body, strategies, [savannah], inquiry, cargoReady, [approval]);
   const quote = (rate: number, etd = "2027-01-02") => `CNYTN → USLAX, ETD ${etd}: indicative freight USD ${rate} per 40HQ, subject to confirmation.`;
   assert.equal(copy(strategy.customer_reply_en, pending), "");
   assert.ok(copy(quote(2420), pending));
+  assert.ok(copy(quote(2420), declined));
+  assert.equal(copy(quote(2500), declined), "");
   assert.ok(copy(quote(2500), pending));
   assert.equal(copy(quote(2420), approved), "");
   assert.ok(copy(quote(2419), approved));
@@ -74,11 +79,11 @@ test("confirmed orders snapshot the service and review cards match a later inqui
   const now = "2026-12-02T12:00:00Z";
   const ocean = DemoOrderSchema.parse(createOrder("TP-OCEAN", "i1", products[0], analysis, now));
   const air = DemoOrderSchema.parse(createOrder("TP-AIR", "i2", products.find((route) => route.transport_mode === "air")!, analysis, now));
-  assert.deepEqual(ocean.nodes.filter((node) => node.confirmed_at).map(({ key }) => key), ["deal"]);
-  assert.equal(ocean.nodes.find(({ key }) => key === "departure")?.scheduled_at, "2027-01-02T00:00:00+08:00");
-  assert.ok(ocean.nodes.some(({ key }) => key === "isf"));
-  assert.ok(air.nodes.some(({ key }) => key === "screening"));
-  assert.ok(!air.nodes.some(({ key }) => key === "isf"));
+  assert.equal(ocean.confirmed_at, now);
+  assert.deepEqual(ocean.nodes.filter((node) => node.confirmed_at), []);
+  assert.deepEqual(ocean.nodes.map(({ key }) => key), ["booking", "empty_pickup", "isf_ams", "cutoff", "departure", "arrival", "delivery_empty_return"]);
+  assert.equal(ocean.nodes.find(({ key }) => key === "departure")?.scheduled_at, "2027-01-02T12:00:00+08:00");
+  assert.deepEqual(air.nodes.map(({ key }) => key), ["booking", "cargo_acceptance", "departure", "arrival", "delivery"]);
   const card: KnowledgeCard = { id: "review-1", title: "先确认 ISF 回执", summary: "明确申报方", content: "截关前跟进",
     tags: ocean.review_tags!, source_type: "user_review", official_url: null, zhihu_url: null };
   const old = { ...card, id: "old" };
@@ -90,17 +95,36 @@ test("confirmed orders snapshot the service and review cards match a later inqui
   assert.deepEqual(matchingReviews([card], [sceneTags("air", "SZX", "LAX", "851762")]), []);
 });
 
-test("Census shows a pending state for empty data and validates continuity and year-over-year calculations", () => {
-  assert.equal(census851762.metadata.status, "api_key_required");
-  assert.deepEqual(census851762.months, []);
+test("B fulfillment plans use the destination zone and reject late filing or cargo acceptance", () => {
+  const la = buildOceanDemoOrder(products[0]);
+  assert.equal(la.nodes.find(({ key }) => key === "arrival")?.scheduled_at, "2027-01-15T09:00:00-08:00");
+  const atlantic = buildOceanDemoOrder({ ...products[0], pod: "USSAV", eta: "2027-07-15" });
+  assert.equal(atlantic.nodes.find(({ key }) => key === "arrival")?.scheduled_at, "2027-07-15T09:00:00-04:00");
+  const product = products.find(({ transport_mode }) => transport_mode === "air")!;
+  const central = buildOceanDemoOrder({ ...product, pod: "DFW", eta: "2027-07-15" });
+  assert.equal(central.nodes.find(({ key }) => key === "arrival")?.scheduled_at, "2027-07-15T09:00:00-05:00");
+  assert.equal(buildOceanDemoOrder({ ...product, pod: "XYZ" }).nodes.find(({ key }) => key === "arrival")?.scheduled_at, null);
+  assert.throws(() => buildOceanDemoOrder(products[0], { confirmedAt: "2026-12-31T18:15:00+08:00" }), /至少 24 小时前申报/);
+  assert.throws(() => buildOceanDemoOrder({ ...products[0], etd: "2026-12-31" },
+    { confirmedAt: "2026-12-30T13:00:00+08:00" }), /至少 24 小时前申报/);
+  assert.throws(() => buildOceanDemoOrder(product, { confirmedAt: "2026-12-31T09:01:00+08:00" }), /时间倒挂/);
+});
+
+test("Census validates B's latest release, preserves the empty-data contract, and checks share and year-over-year values", () => {
+  assert.equal(census851762.metadata.status, "official");
+  assert.equal(census851762.months.length, 24);
+  assert.equal(census851762.months[0].month, "2024-10");
+  assert.equal(census851762.months.at(-1)?.month, "2026-09");
+  assert.equal(Census851762Schema.safeParse({ metadata: { ...census851762.metadata, status: "api_key_required", retrieved_at: null }, months: [] }).success, true);
   const testRows = Array.from({ length: 24 }, (_, index) => ({
     month: `${2024 + Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, "0")}`,
     china_import_usd: index < 12 ? 100 : 120, world_import_usd: index < 12 ? 200 : 220,
-    china_yoy_pct: index < 12 ? null : 20, world_yoy_pct: index < 12 ? null : 10,
+    china_share_pct: index < 12 ? 50 : 54.55, china_yoy_pct: index < 12 ? null : 20, world_yoy_pct: index < 12 ? null : 10,
   }));
   const candidate = { metadata: { ...census851762.metadata, status: "official", retrieved_at: "2026-02-15T00:00:00Z" }, months: testRows };
   assert.equal(Census851762Schema.safeParse(candidate).success, true);
   assert.equal(Census851762Schema.safeParse({ ...candidate, months: testRows.slice(1) }).success, false);
+  assert.equal(Census851762Schema.safeParse({ ...candidate, months: testRows.map((row, i) => i === 4 ? { ...row, china_share_pct: 90 } : row) }).success, false);
   assert.equal(Census851762Schema.safeParse({ ...candidate, months: testRows.map((row, i) => i === 16 ? { ...row, world_yoy_pct: 50 } : row) }).success, false);
 });
 
