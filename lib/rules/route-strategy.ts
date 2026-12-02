@@ -58,21 +58,32 @@ export type RouteStrategyInput = Pick<SourcingRequest, "transport_mode" | "pol">
     requested_quote_usd?: number;
   };
 
-const customerChecks = {
+export const customerChecks = {
   high_potential_direct: "核实直客身份、实际出货计划及预计月度货量。",
   existing: "核对历史货量、履约回款记录及本票维护价值。",
   price_shopper: "核对同行报价的费用范围与实单承诺，单次比价不发起成本价特批。",
   unverified: "先核实订舱方身份、实单货好日与后续货量，再提交特批。",
 } satisfies Record<ApprovalCard["customer_profile"], string>;
 
+export function negotiationReply(profile: ApprovalCard["customer_profile"]) {
+  return profile === "price_shopper"
+    ? "Please confirm the cargo-ready date and which charges are included in the comparison."
+    : "We can review first-shipment support once the cargo-ready date and expected volume are confirmed.";
+}
+
 const fees = {
   ocean: ["海运费及适用附加费（BAF／PSS）", "起运港 THC／DOC", "目的港码头／文件费及 Chassis 适用性", "Free D&D、超期费率及起算口径"],
   air: ["基础运费与 CW 重量档", "燃油及安检", "起运／目的机场操作费", "特殊货及提送货费用"],
 } satisfies Record<TransportMode, string[]>;
 
-function normalizeContainer(raw?: string) {
+export function normalizeContainer(raw?: string) {
   const code = raw?.toUpperCase().replace(/[\s'’]/g, "").replace(/HC$/, "HQ").replace(/(?:DC|DV)$/, "GP");
   return code && /^(?:(?:20|40|45)(?:GP|HQ|RF|RH|OT|FR|TK)|LCL)$/.test(code) ? code : null;
+}
+
+export function normalizeAirTier(raw: string) {
+  const tier = raw.match(/^\+\s*(\d+(?:\.\d+)?)\s*kg$/i);
+  return tier && Number(tier[1]) > 0 ? `+${Number(tier[1])}kg` : null;
 }
 
 function matchesUnit(route: RouteProduct, input: RouteStrategyInput, box: string | null) {
@@ -90,19 +101,21 @@ const companyHeader = new RegExp(
   "giu",
 );
 
-function sourcingCommodity(commodity?: string) {
+export function sourcingCommodity(commodity?: string) {
   const cleaned = (commodity ?? "")
+    .replace(/(?:\b(?:customer|client|consignee|shipper|attn|contact)|客户|收货人|发货人|联系人)\s*[:：][^,;，；|\r\n]+/gi, " ")
     .replace(/(?:mailto:)?[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/giu, " ")
     .replace(/\b(?:(?:https?|ftp):\/\/|www\.)[^\s<>()\[\],;，；]+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|cn|io|co|biz|gov|edu|example)\b(?:\/[^\s<>()\[\],;，；]*)?/gi, " ")
-    .replace(/\b(?:po|so|order|ref)\.?\s*(?:[#＃]|(?:no\.?|number)\s*[:：#＃]?)\s*[\p{L}\p{N}]+(?:[._/-][\p{L}\p{N}]+)*/giu, " ")
+    .replace(/\b(?:po|so|order|ref)\.?\s*(?:[:：#＃]|(?:no\.?|number)\s*[:：#＃]?)\s*[\p{L}\p{N}]+(?:[._/-][\p{L}\p{N}]+)*|(?:订单号|订单编号)\s*[:：#＃]?\s*[\p{L}\p{N}]+(?:[._/-][\p{L}\p{N}]+)*/giu, " ")
     .replace(/(?<![\p{L}\p{N}])(?:(tel(?:ephone)?|phone|mobile|whatsapp|电话|手机)[ \t]*[.:：]?[ \t]*)?(\+?(?:\(\d{1,4}\)|\d)(?:[ \t().-]*\d){6,14})(?:\s*(?:ext\.?|x|转)\s*\d{1,6})?(?![\p{L}\p{N}])/giu,
       (match, label: string | undefined, number: string) => {
         const digits = number.replace(/\D/g, "");
         const formatted = /^(?:1[ .-]*)?(?:\(\d{3}\)|\d{3})[ .-]*\d{3}[ .-]*\d{4}$|^1[3-9]\d[ .-]*\d{4}[ .-]*\d{4}$/;
         return label || number.startsWith("+") || (digits.startsWith("00") && digits.length >= 10)
-          || formatted.test(number) ? " " : match;
+          || formatted.test(number) || /^\d{10,15}$/.test(number) ? " " : match;
       })
     .replace(companyHeader, (header) => /^[([（]/.test(header) ? header[0] : " ")
+    .replace(/(?:[|—–]|\s-\s)\s*[\p{L}\p{N} .&'’-]+\s+(?:Trading|Retail|Distribution|Logistics|Company|Group|商贸|贸易|物流|集团)\s*$/iu, " ")
     .replace(/\([\s,;:，；：]*\)|\[[\s,;:，；：]*\]|（[\s,;:，；：]*）/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -162,7 +175,7 @@ export function evaluateRouteStrategy(input: RouteStrategyInput): StrategyResult
           ...lane,
           commodity: sourcingCommodity(input.commodity),
           hs6_candidates: (input.hs6_candidates ?? []).filter((hs) => /^\d{6}$/.test(hs)),
-          container: box && box !== "LCL"
+          container: box
             ? request.container.safeParse({ quantity: input.container?.quantity, unit_type: box }).data ?? null : null,
           pieces: request.pieces.safeParse(input.pieces).data ?? null,
           gross_weight: request.gross_weight.safeParse(input.gross_weight).data ?? null,
@@ -181,9 +194,7 @@ export function evaluateRouteStrategy(input: RouteStrategyInput): StrategyResult
       const customer_profile = input.customer_profile ?? "unverified";
       return [StrategyResultSchema.parse({
         ...lane, mode: "成本价维护评估与特批模式", evaluated_product: primary,
-        customer_reply_en: customer_profile === "price_shopper"
-          ? "Please confirm the cargo-ready date and which charges are included in the comparison."
-          : "We can review first-shipment support once the cargo-ready date and expected volume are confirmed.",
+        customer_reply_en: negotiationReply(customer_profile),
         customer_checks: [
           customerChecks[customer_profile], "核对同行报价是否同箱型或重量档、同费用范围，以及可见附加费。",
           "确认货好日、对应船期和报价有效期。按单柜或每 kg CW 的实际报价口径比对底价。",
@@ -213,7 +224,14 @@ export function evaluateRouteStrategy(input: RouteStrategyInput): StrategyResult
     return [StrategyResultSchema.parse({
       ...lane, mode: "优势直配模式", primary,
       alternatives: [...exact.slice(1), ...(nearbyAdvantage ? [nearbyAdvantage] : [])],
-      customer_reply_en: `We can offer a contract routing for this shipment, ${conditional}.`,
+      customer_reply_en: [
+        transport_mode === "air" ? `We can check a contract flight option with an estimated ${primary.transit_days}-day transit.`
+          : `We can check a contract sailing with an estimated ${primary.transit_days}-day port-to-port transit.`,
+        primary.advantage_tags.some((tag) => /直航|直飞/.test(tag)) && "Direct service is available to check.",
+        primary.advantage_tags.some((tag) => /合约舱位|固定包板/.test(tag)) && "We will reconfirm the contract space allocation.",
+        primary.advantage_tags.includes("目的港合并免 D&D 14 天") && "The option includes 14 days of combined destination demurrage and detention, subject to the booking terms.",
+        `All options are ${conditional}.`,
+      ].filter(Boolean).join(" "),
     })];
   });
 }

@@ -1,10 +1,14 @@
 import type { draftInquiryReply } from "./rules/inquiry-reply";
 import type { RunMode } from "./run-mode";
 import type { InquiryAnalysis, RiskCheck } from "../shared/schema";
+import type { FirstShipmentApproval } from "./desk-business";
 
 export type ReplyDraft = ReturnType<typeof draftInquiryReply>;
 export type AnalysisResult = { mode: RunMode; analysis: InquiryAnalysis; risk: RiskCheck; draft: ReplyDraft };
-type DeskSession = { sampleId: string; text: string; result: AnalysisResult | null; draft: ReplyDraft | null };
+type DeskSession = {
+  sampleId: string; text: string; result: AnalysisResult | null; draft: ReplyDraft | null;
+  inquiryId?: string; approvals?: FirstShipmentApproval[];
+};
 const key = "tradepilot.desk.session.v1";
 
 export function readDeskSession(): DeskSession | null {

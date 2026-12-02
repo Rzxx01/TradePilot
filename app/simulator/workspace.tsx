@@ -4,6 +4,9 @@ import Link from "next/link";
 import { BookOpen, ClipboardList, MessageCircle, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Textarea } from "@/components/ui";
+import { ReviewCardForm, ReviewCards } from "@/components/review-card";
+import { matchingReviews } from "@/lib/fulfillment";
+import { useLocalAssets } from "@/lib/local-store";
 import type { SimulatorResult } from "@/app/api/simulator/route";
 import type { Exercise, Operation, SimulatorAction } from "@/lib/state-machine";
 import styles from "./workspace.module.css";
@@ -13,6 +16,7 @@ type Props = {
   stages: { id: string; title: string }[];
   operationNames: Record<Operation, string>;
   knowledge: Record<string, string>;
+  reviewTags: string[];
 };
 const missingNames: Record<string, string> = {
   pieces: "件数", gross_weight: "毛重", volume: "体积或尺寸", cargo_ready_date: "明确货好日",
@@ -20,7 +24,7 @@ const missingNames: Record<string, string> = {
 };
 const roleNames = { buyer: "Jordan Reed · 美国采购经理", learner: "你 · 销售", operation: "演练操作回执" };
 
-export function SimulatorWorkspace({ opening, stages, operationNames, knowledge }: Props) {
+export function SimulatorWorkspace({ opening, stages, operationNames, knowledge, reviewTags }: Props) {
   const [exercise, setExercise] = useState<Exercise>("guide");
   const [actions, setActions] = useState<SimulatorAction[]>([]);
   const [session, setSession] = useState<SimulatorResult | null>(null);
@@ -28,6 +32,7 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge 
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const { knowledgeCards } = useLocalAssets();
   const pending = useRef(false);
   const log = useRef<HTMLDivElement>(null);
   const stage = session?.state.stage ?? stages[0].id;
@@ -71,6 +76,7 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge 
   return <div className={styles.workspace}>
     <section className="panel" aria-label="采购对话">
       <div className="panel-heading"><h2><MessageCircle size={18} aria-hidden="true" /> 采购对话</h2></div>
+      <ReviewCards cards={matchingReviews(knowledgeCards, [reviewTags])} />
       <div className={styles.log} ref={log} tabIndex={0} aria-label="对话记录">
         {turns.map((turn, index) => <article className={styles.turn} data-role={turn.role} key={index}>
           <strong><span>{index + 1} · </span>{roleNames[turn.role]}</strong>
@@ -161,6 +167,7 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge 
           <ul>{session.warnings.map(({ code, message }) => <li key={code}>{message}</li>)}</ul>
         </details>}
         <section><h3>关联知识卡</h3><div className={styles.actions}>{review.cardIds.map(knowledgeLink)}</div></section>
+        <section><h3>保存本轮经验</h3><ReviewCardForm tags={reviewTags} /></section>
         <Button variant="secondary" onClick={() => { setActions([]); setSession(null); setRewritten({}); setDraft(""); setError(""); }}>再练一轮</Button>
       </div>
     </section>}

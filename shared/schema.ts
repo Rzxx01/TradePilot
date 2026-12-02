@@ -302,6 +302,8 @@ export type SimulatorState = z.infer<typeof SimulatorStateSchema>;
 
 export const DemoOrderSchema = z.object({
   id: text,
+  inquiry_id: text.optional(),
+  review_tags: z.array(text).min(1).optional(),
   product: RouteProductSchema,
   confirmed_at: timestamp,
   nodes: z.array(z.object({

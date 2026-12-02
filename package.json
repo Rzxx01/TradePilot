@@ -1,13 +1,13 @@
 {
   "name": "tradepilot",
-  "version": "0.2.0",
+  "version": "0.9.0",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --import jiti/register --test tests/inquiry-a1.test.ts tests/inquiry-cargo.test.ts tests/simulator.test.ts"
+    "test": "node --import jiti/register --test tests/inquiry-a1.test.ts tests/inquiry-cargo.test.ts tests/simulator.test.ts tests/m3-business.test.ts"
   },
   "engines": { "node": ">=20.9.0" },
   "dependencies": {

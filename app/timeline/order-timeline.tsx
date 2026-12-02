@@ -1,22 +1,14 @@
 "use client";
 
-import { ArrowRight, CalendarClock, Check, ClipboardCheck, Container, FileText, Ship } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, ClipboardCheck, Container, Plane, Ship } from "lucide-react";
 import { useState } from "react";
 
-import { Badge } from "@/components/ui";
-import { useLocalAssets } from "@/lib/local-store";
+import { Badge, Button } from "@/components/ui";
+import { ReviewCardForm } from "@/components/review-card";
+import { milestonesByMode, sceneTags } from "@/lib/fulfillment";
+import { addOrder, listOrders, useLocalAssets } from "@/lib/local-store";
 
 import styles from "../workspace-modules.module.css";
-
-const oceanMilestones = [
-  { key: "booking", label: "订舱确认", notes: "核对订舱单与船期，记录截单和截关时间。" },
-  { key: "empty_pickup", label: "提柜", notes: "按提箱指示安排车队、装柜与重柜返场。" },
-  { key: "cutoff", label: "截关", notes: "核对补料、VGM 与码头进场截止时间。" },
-  { key: "isf", label: "ISF 申报", notes: "核对申报责任人与回执，并按装船前适用时限申报。" },
-  { key: "departure", label: "开船", notes: "确认实际离港时间和提单信息。" },
-  { key: "arrival", label: "到港", notes: "跟进到货通知、清关放行和免堆期。" },
-  { key: "delivery", label: "提货", notes: "确认提货安排、空柜归还及额外费用。" },
-];
 
 const dateTime = new Intl.DateTimeFormat("zh-CN", {
   dateStyle: "medium",
@@ -24,29 +16,45 @@ const dateTime = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
 });
 
-export function OrderTimeline() {
-  const { orders } = useLocalAssets();
-  const [orderId, setOrderId] = useState("");
-  const order = orders.find((item) => item.id === orderId) ?? orders[0];
+export function OrderTimeline({ initialOrder }: { initialOrder?: string }) {
+  const { orders, knowledgeCards } = useLocalAssets();
+  const [orderId, setOrderId] = useState(initialOrder ?? "");
+  const [error, setError] = useState("");
+  const order = orders.find((item) => item.id === orderId) ?? orders.at(-1);
+  const mode = order?.product.transport_mode ?? "ocean";
+  const ModeIcon = mode === "air" ? Plane : Ship;
+  const templates = milestonesByMode[mode];
   const milestones = order
     ? order.nodes.map((node) => ({
         ...node,
-        notes: null,
+        notes: templates.find(({ key }) => key === node.key)?.notes,
       }))
-    : oceanMilestones.map((node) => ({ ...node, confirmed_at: null, scheduled_at: null }));
+    : templates.filter(({ key }) => key !== "deal").map((node) => ({ ...node, confirmed_at: null, scheduled_at: null }));
+
+  function confirmMilestone(key: string) {
+    const current = listOrders().find((item) => item.id === order?.id);
+    if (!current || !current.nodes.some((node) => node.key === key && !node.confirmed_at)) return;
+    try {
+      addOrder({ ...current, nodes: current.nodes.map((node) => node.key === key
+        ? { ...node, confirmed_at: new Date().toISOString() } : node) });
+      setError("");
+    } catch {
+      setError("节点未保存，请检查浏览器存储权限后重试。");
+    }
+  }
 
   return (
     <div className={styles.workspaceColumns}>
       <section className="panel">
         <div className="panel-heading">
-          <h2><Ship size={18} aria-hidden="true" /> {order ? "订单进度" : "美线海运标准节点"}</h2>
-          {order && <Badge tone="accent">演示订单</Badge>}
+          <h2><ModeIcon size={18} aria-hidden="true" /> {order ? "订单进度" : "美线海运标准节点"}</h2>
+          {order && <Badge tone="accent">{mode === "air" ? "空运" : "海运"}</Badge>}
         </div>
         {order && (
           <div className={styles.orderRoute}>
             <label className={styles.formField}>
               订单
-              <select className={styles.select} value={order.id} onChange={(event) => setOrderId(event.target.value)}>
+              <select className={styles.select} value={order.id} onChange={(event) => { setOrderId(event.target.value); setError(""); }}>
                 {orders.map((item) => <option value={item.id} key={item.id}>{item.id}</option>)}
               </select>
             </label>
@@ -56,10 +64,10 @@ export function OrderTimeline() {
             <span className={styles.secondary}>{order.product.carrier_service}</span>
           </div>
         )}
+        {error && <p className="section-body error-text" role="alert">{error}</p>}
         {milestones.length === 0 && <p className={styles.statusBody}>暂无已安排的履约节点。</p>}
         <ol className={styles.milestones}>
           {milestones.map((milestone) => {
-            const timestamp = milestone.confirmed_at ?? milestone.scheduled_at;
             return (
               <li key={milestone.key}>
                 <span className={styles.milestoneMarker} data-confirmed={Boolean(milestone.confirmed_at)}>
@@ -67,9 +75,11 @@ export function OrderTimeline() {
                 </span>
                 <div>
                   <strong>{milestone.label}</strong>
-                  {timestamp ? (
-                    <time className={styles.secondary} dateTime={timestamp}>{dateTime.format(new Date(timestamp))} 北京时间</time>
-                  ) : <span className={styles.secondary}>{milestone.notes ?? "时间待确认"}</span>}
+                  {milestone.notes && <p className={styles.secondary}>{milestone.notes}</p>}
+                  {milestone.scheduled_at && <time className={styles.secondary} dateTime={milestone.scheduled_at}>计划日期 {milestone.scheduled_at.slice(0, 10)}</time>}
+                  {milestone.confirmed_at && <time className={styles.secondary} dateTime={milestone.confirmed_at}>记录于 {dateTime.format(new Date(milestone.confirmed_at))} 北京时间</time>}
+                  {order && !milestone.confirmed_at && <Button size="sm" variant="ghost" onClick={() => confirmMilestone(milestone.key)}
+                    aria-label={`确认节点 ${milestone.label}`}>确认节点</Button>}
                 </div>
                 {order && <Badge tone={milestone.confirmed_at ? "accent" : "neutral"}>{milestone.confirmed_at ? "已确认" : "计划"}</Badge>}
               </li>
@@ -99,13 +109,11 @@ export function OrderTimeline() {
           <div className="panel-heading">
             <h2><ClipboardCheck size={18} aria-hidden="true" /> 到港复盘</h2>
           </div>
-          <div className={styles.statusBody}>
-            <FileText size={18} aria-hidden="true" />
-            <div>
-              <strong>复盘记录</strong>
-              <span className={styles.secondary}>核对计划与实际节点、异常费用和客户沟通，沉淀可复用的处理经验。</span>
-            </div>
-          </div>
+          {order?.nodes.at(-1)?.confirmed_at ? <div className="section-body">
+            <p className="muted">核对计划与已确认节点、异常费用和客户沟通，记录可复用的处理经验。</p>
+            <ReviewCardForm key={order.id} cardId={`review-${order.id}`} existing={knowledgeCards.find(({ id }) => id === `review-${order.id}`)}
+              tags={order.review_tags ?? sceneTags(mode, order.product.pol, order.product.pod)} />
+          </div> : <p className={styles.statusBody}>{order ? "确认提货或交付节点后可记录履约复盘。" : "成交后可记录履约复盘。"}</p>}
         </section>
       </div>
     </div>

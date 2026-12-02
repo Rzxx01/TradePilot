@@ -37,11 +37,13 @@ const censusMonth = z.object({
   world_yoy_pct: z.number().min(-100).nullable(),
 }).strict().refine((month) => month.china_import_usd <= month.world_import_usd);
 
-export const census851762 = z.object({
+const censusEndpoint = "https://api.census.gov/data/timeseries/intltrade/imports/hs";
+
+export const Census851762Schema = z.object({
   metadata: z.object({
     source: z.string().min(1),
-    source_url: z.url(),
-    api_endpoint: z.url(),
+    source_url: z.literal(`${censusEndpoint}.html`),
+    api_endpoint: z.literal(censusEndpoint),
     commodity: z.literal("851762"),
     china_code: z.literal("5700"),
     value_field: z.literal("GEN_VAL_MO"),
@@ -56,5 +58,17 @@ export const census851762 = z.object({
 }).strict().refine(({ metadata, months }) => {
   if (metadata.status === "api_key_required") return metadata.retrieved_at === null && months.length === 0;
   return metadata.retrieved_at !== null && months.length === metadata.target_months
+    && months.at(-1)!.month < metadata.retrieved_at.slice(0, 7)
     && months.every(({ month }, index) => index === 0 || monthIndex(month) - monthIndex(months[index - 1].month) === 1);
-}).parse(censusJson);
+}, "Census 须提供采集日期前连续 24 个月的 HS 851762 观测值").refine(({ months }) => months.every((row, index) => {
+  if (index < 12) return true;
+  const base = months[index - 12];
+  return (["china", "world"] as const).every((region) => {
+    const previous = base[`${region}_import_usd`];
+    const reported = row[`${region}_yoy_pct`];
+    return previous === 0 ? reported === null : reported !== null
+      && Math.abs(reported - (row[`${region}_import_usd`] / previous - 1) * 100) <= 0.11;
+  });
+}), "Census 同比须与上年同月的进口额一致");
+
+export const census851762 = Census851762Schema.parse(censusJson);

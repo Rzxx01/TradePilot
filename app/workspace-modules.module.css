@@ -344,3 +344,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.reviewTags, .trendLegend, .trendDates { display: flex; flex-wrap: wrap; gap: 8px; }
+.recalledReviews { display: grid; gap: 7px; margin-block: 6px; padding: 10px; border-left: 3px solid var(--teal); background: #eaf6ef; overflow-wrap: anywhere; }
+.recalledReviews h3 { margin-block: 4px; }
+.recalledReviews p { color: var(--muted); }
+.routeForm input, .routeForm textarea { min-width: 0; }
+.trend { margin: 0 0 14px; max-width: 620px; }
+.trend svg { width: 100%; height: auto; }
+.trendDates { justify-content: space-between; color: var(--muted); font-size: 12px; }
+.trendLegend { margin-bottom: 10px; }
+.trendLegend span:first-child { color: #087069; }
+.trendLegend span:last-child { color: #8a4e14; }
+.censusSource { margin-top: 10px; overflow-wrap: anywhere; }
