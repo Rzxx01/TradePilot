@@ -40,10 +40,17 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   for (const [field, question] of Object.entries(questions)) {
     if (!analysis.missing_fields.includes(field)) continue;
     if (field === "运输方式" && transportConflict) {
-      followUps.push([
+      const splitSources = analysis.warnings.some(({ code, evidence_text }) => code === "transport_conflict"
+        && /packing list|箱单/i.test(evidence_text ?? "") && /courier|快递/i.test(evidence_text ?? ""));
+      followUps.push(splitSources ? [
+        "Your email requests air freight or courier service, while the packing list mentions sea freight. Which option or options would you like us to quote for this shipment?",
+        "邮件询空运或快递，箱单写海运。请确认这票需要我们核查哪些运输方式。",
+      ] : [
         "Your inquiry mentions both ocean freight and a flight. Could you confirm which mode we should check and the required departure date?",
         "原文同时提到海运和航班。请确认希望核查的运输方式和计划发运日期。",
       ]);
+    } else if (field === "目的港／机场" && warningCodes.has("destination_area")) {
+      followUps.push(["Do you have a preferred arrival airport in the New York area, such as JFK, EWR, or LGA?", "请确认纽约地区的具体到达机场，如 JFK、EWR 或 LGA。"]);
     } else if (field === "明确的货好日" && warningCodes.has("past_schedule")) {
       followUps.push([
         "Could you send the updated cargo-ready date and your current target departure and arrival dates?",

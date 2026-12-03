@@ -1,0 +1,197 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { arrivalDate, customerCopyIssue, deskStrategies, matchingApproval, routePrefill, sourcingText, type FirstShipmentApproval } from "../lib/desk-business";
+import { confirmOrderNode, createOrder, inquiryScenes, matchingReviews, sceneTags } from "../lib/fulfillment";
+import { analyzeLocally } from "../lib/rules/inquiry-check";
+import { buildOceanDemoOrder } from "../lib/rules/ocean-milestones";
+import { draftInquiryReply } from "../lib/rules/inquiry-reply";
+import { checkRisk } from "../lib/rules/risk-check";
+import { census851762, Census851762Schema, inquiries, products } from "../lib/seed-data";
+import { DemoOrderSchema, type KnowledgeCard, type RouteProduct } from "../shared/schema";
+
+const asOf = "2026-12-02";
+const ready = "2026-12-29";
+const mail = inquiries.find(({ id }) => id === "savannah-sourcing")!;
+const analysis = analyzeLocally(mail);
+const savannah: RouteProduct = {
+  ...products[0], id: "test-savannah", resource_tier: "external_partner", pod: "USSAV",
+  supplier_code: "SUP-ALPHA", valid_until: asOf, carrier_service: "Weekly Service",
+};
+
+test("each port gets its own strategy, with same-day external rates and safe sourcing on expiration", () => {
+  const commodity = { value: "network switches for Harborline Retail LLC billing@example.com +1 (555) 234-4567 Order #ZZ123 13812345678", evidence_text: "network switches" };
+  const strategies = deskStrategies({ ...analysis, commodity }, mail.body, [], asOf);
+  assert.deepEqual(strategies.map(({ pod, mode }) => [pod, mode]), [["USLAX", "优势直配模式"], ["USSAV", "外部供应商整合模式"]]);
+  assert.equal(strategies[0].mode, "优势直配模式");
+  assert.ok(strategies[0].alternatives.some((route) => route.pod === "USLGB"));
+  assert.match(strategies[0].customer_reply_en, /14 days/);
+  assert.equal(strategies[1].mode, "外部供应商整合模式");
+  const request = sourcingText(strategies[1].sourcing_request);
+  assert.match(request, /network switches/);
+  assert.match(request, /1 × 40HQ/);
+  assert.match(request, /9400 kg/);
+  assert.doesNotMatch(request, /Harborline|billing|234-4567|ZZ123|13812345678/);
+  assert.match(sourcingText(strategies[1].sourcing_request, "Alex Doe, 72 Sunset Avenue, ref 44X"), /Commodity to be confirmed/);
+  const accepted = deskStrategies(analysis, mail.body, [savannah], asOf);
+  assert.equal(accepted[1].mode, "外部合作资源命中模式");
+  assert.doesNotMatch(accepted[1].customer_reply_en, /SUP-ALPHA|2420|approval/i);
+  assert.equal(deskStrategies(analysis, mail.body, [savannah], "2026-12-03")[1].mode, "外部供应商整合模式");
+});
+
+test("external form prefill normalizes abbreviations and computes calendar-day ETA", () => {
+  assert.deepEqual(routePrefill({ mode: "ocean", pol: "盐田", pod: " sav ", unit: "40 HC" }),
+    { transport_mode: "ocean", pol: "CNYTN", pod: "USSAV", unit_type: "40HQ", cw: undefined });
+  assert.deepEqual(routePrefill({ mode: "air", pol: "Hong Kong", pod: "LA", unit: "+500 kg", cw: "512" }),
+    { transport_mode: "air", pol: "HKG", pod: "LAX", unit_type: "+500kg", cw: 512 });
+  assert.equal(routePrefill({ mode: "air", pol: ["SZX", "HKG"], pod: "LAX" }), undefined);
+  assert.equal(arrivalDate("2026-12-28", 30), "2027-01-27");
+  assert.equal(arrivalDate("2028-02-28", 1), "2028-02-29");
+  assert.equal(arrivalDate("2026-02-30", 2), "");
+});
+
+test("cost-floor copy needs matching first-shipment approval and protects internal fields", () => {
+  const strategies = deskStrategies(analysis, `${mail.body}\nCan you match their rate?`, [savannah], asOf);
+  const [strategy] = strategies;
+  assert.equal(strategy.mode, "成本价维护评估与特批模式");
+  assert.ok(strategy.approval_card);
+  const pending = { ...strategy.approval_card, inquiryId: "inquiry-1" };
+  const approved: FirstShipmentApproval = { ...pending, supervisor_approval: "approved", reference: "ACK-8017" };
+  const declined: FirstShipmentApproval = { ...pending, supervisor_approval: "declined" };
+  const copy = (body: string, approval: FirstShipmentApproval, inquiry = "inquiry-1", cargoReady = ready) =>
+    customerCopyIssue(body, strategies, [savannah], inquiry, cargoReady, [approval]);
+  const quote = (rate: number, etd = "2027-01-02") => `CNYTN → USLAX, ETD ${etd}: indicative freight USD ${rate} per 40HQ, subject to confirmation.`;
+  assert.equal(copy(strategy.customer_reply_en, pending), "");
+  assert.ok(copy(quote(2420), pending));
+  assert.ok(copy(quote(2420), declined));
+  assert.equal(copy(quote(2500), declined), "");
+  assert.ok(copy(quote(2500), pending));
+  assert.equal(copy(quote(2420), approved), "");
+  assert.ok(copy(quote(2419), approved));
+  assert.ok(copy(quote(2420, "2027-01-03"), approved));
+  assert.ok(copy(quote(2420).replace("per 40HQ", ""), approved));
+  assert.ok(copy(quote(2420).replace("indicative", "for a different sailing on 2027-01-03, indicative"), approved));
+  assert.ok(copy(quote(2420), approved, "another-order"));
+  assert.ok(copy(quote(2420), approved, "inquiry-1", "2026-12-30"));
+  assert.equal(matchingApproval(approved, "inquiry-1", { ...products[0], id: "other-product" }, ready), false);
+  for (const leak of ["SUP-ALPHA", "ACK-8017", "internal cost", "已提交主管审批"]) assert.ok(copy(leak, approved));
+});
+
+test("confirmed orders snapshot the service and review cards match a later inquiry and the matching exercise", () => {
+  const now = "2026-12-02T12:00:00Z";
+  const ocean = DemoOrderSchema.parse(createOrder("TP-OCEAN", "i1", products[0], analysis, now));
+  const air = DemoOrderSchema.parse(createOrder("TP-AIR", "i2", products.find((route) => route.transport_mode === "air")!, analysis, now));
+  assert.equal(ocean.confirmed_at, now);
+  assert.deepEqual(ocean.nodes.filter((node) => node.confirmed_at), []);
+  assert.deepEqual(ocean.nodes.map(({ key }) => key), ["booking", "empty_pickup", "isf_ams", "cutoff", "departure", "arrival", "delivery_empty_return"]);
+  assert.equal(ocean.nodes.find(({ key }) => key === "departure")?.scheduled_at, "2027-01-02T12:00:00+08:00");
+  assert.deepEqual(air.nodes.map(({ key }) => key), ["booking", "cargo_acceptance", "departure", "arrival", "delivery"]);
+  const card: KnowledgeCard = { id: "review-1", title: "先确认 ISF 回执", summary: "明确申报方", content: "截关前跟进",
+    tags: ocean.review_tags!, source_type: "user_review", official_url: null, zhihu_url: null };
+  const old = { ...card, id: "old" };
+  const related = analyzeLocally(inquiries.find(({ id }) => id === "west-coast-router")!);
+  const unrelated = analyzeLocally(inquiries.find(({ id }) => id === "A1-NEW-02")!);
+  assert.deepEqual(matchingReviews([old, card], inquiryScenes(related)).map(({ id }) => id), [card.id, old.id]);
+  assert.deepEqual(matchingReviews([card], [sceneTags("ocean", "CNYTN", "USLAX", "851762")]), [card]);
+  assert.deepEqual(matchingReviews([card], inquiryScenes(unrelated)), []);
+  assert.deepEqual(matchingReviews([card], [sceneTags("air", "SZX", "LAX", "851762")]), []);
+});
+
+test("B fulfillment plans use the destination zone and reject late filing or cargo acceptance", () => {
+  const la = buildOceanDemoOrder(products[0]);
+  assert.equal(la.nodes.find(({ key }) => key === "arrival")?.scheduled_at, "2027-01-15T09:00:00-08:00");
+  const atlantic = buildOceanDemoOrder({ ...products[0], pod: "USSAV", eta: "2027-07-15" });
+  assert.equal(atlantic.nodes.find(({ key }) => key === "arrival")?.scheduled_at, "2027-07-15T09:00:00-04:00");
+  const product = products.find(({ transport_mode }) => transport_mode === "air")!;
+  const central = buildOceanDemoOrder({ ...product, pod: "DFW", eta: "2027-07-15" });
+  assert.equal(central.nodes.find(({ key }) => key === "arrival")?.scheduled_at, "2027-07-15T09:00:00-05:00");
+  assert.equal(buildOceanDemoOrder({ ...product, pod: "XYZ" }).nodes.find(({ key }) => key === "arrival")?.scheduled_at, null);
+  assert.throws(() => buildOceanDemoOrder(products[0], { confirmedAt: "2026-12-31T18:15:00+08:00" }), /至少 24 小时前申报/);
+  assert.throws(() => buildOceanDemoOrder({ ...products[0], etd: "2026-12-31" },
+    { confirmedAt: "2026-12-30T13:00:00+08:00" }), /至少 24 小时前申报/);
+  assert.throws(() => buildOceanDemoOrder(product, { confirmedAt: "2026-12-31T09:01:00+08:00" }), /时间倒挂/);
+});
+
+test("A separates planned ETD from evidenced ATD and keeps filing independent", () => {
+  const order = buildOceanDemoOrder(products[0]);
+  const now = new Date("2027-01-03T09:00:00+08:00");
+  const atd = "2027-01-02T13:15+08:00";
+  const departure = (candidate: typeof order) => candidate.nodes.find(({ key }) => key === "departure")!;
+  assert.equal(departure(order).confirmed_at, null);
+  assert.throws(() => confirmOrderNode(order, "departure", atd, " ", now), /凭据/);
+  assert.throws(() => confirmOrderNode(order, "departure", "2027-01-02T13:15", "ATD-DEMO", now), /时区/);
+  assert.throws(() => confirmOrderNode(order, "departure", "2027-01-03T09:01+08:00", "ATD-DEMO", now), /还未到/);
+  const actual = DemoOrderSchema.parse(confirmOrderNode(order, "departure", atd, " ATD-DEMO ", now));
+  assert.equal(departure(actual).scheduled_at, departure(order).scheduled_at);
+  assert.equal(departure(actual).confirmed_at, "2027-01-02T13:15:00+08:00");
+  assert.equal(departure(actual).evidence_reference, "ATD-DEMO");
+  assert.equal(actual.nodes.find(({ key }) => key === "isf_ams")?.confirmed_at, null);
+  assert.strictEqual(confirmOrderNode(actual, "departure", atd, "OTHER", now), actual);
+});
+
+test("combined ocean milestones keep individual receipts and preserve a legacy aggregate record", () => {
+  const order = buildOceanDemoOrder(products[0]);
+  const actual = "2027-01-02T10:00:00+08:00";
+  const now = new Date(actual);
+  const node = (value: typeof order, key: string) => value.nodes.find((entry) => entry.key === key)!;
+  assert.throws(() => confirmOrderNode(order, "isf_ams", actual, "ISF-DEMO", now), /具体事项/);
+  assert.throws(() => confirmOrderNode(order, "isf_ams", actual, "ISF-DEMO", now, "pickup"), /具体事项/);
+  const isfOnly = DemoOrderSchema.parse(confirmOrderNode(order, "isf_ams", actual, "ISF-DEMO", now, "isf"));
+  assert.equal(node(isfOnly, "isf_ams").parts?.isf?.evidence_reference, "ISF-DEMO");
+  assert.equal(node(isfOnly, "isf_ams").parts?.ams, undefined);
+  assert.equal(node(isfOnly, "isf_ams").confirmed_at, null);
+  const both = confirmOrderNode(isfOnly, "isf_ams", actual, "AMS-DEMO", now, "ams");
+  assert.deepEqual(Object.keys(node(both, "isf_ams").parts ?? {}).sort(), ["ams", "isf"]);
+
+  const legacy = { ...order, nodes: order.nodes.map((entry) => entry.key === "delivery_empty_return"
+    ? { ...entry, confirmed_at: actual, evidence_reference: "LEGACY-ONLY" } : entry) };
+  const pickupOnly = DemoOrderSchema.parse(confirmOrderNode(legacy, "delivery_empty_return", actual, "PICKUP-DEMO", now, "pickup"));
+  const delivery = node(pickupOnly, "delivery_empty_return");
+  assert.equal(delivery.evidence_reference, "LEGACY-ONLY");
+  assert.equal(delivery.parts?.pickup?.evidence_reference, "PICKUP-DEMO");
+  assert.equal(delivery.parts?.empty_return, undefined);
+});
+
+test("A grounds the NYC airport question and preserves separate mail and packing-list modes", () => {
+  const area = analyzeLocally({ body: "Air to NYC from SZX. Please quote 4 cartons of networking equipment." });
+  assert.equal(area.transport_mode?.value, "air");
+  assert.equal(area.pod, null);
+  assert.equal(area.warnings.find(({ code }) => code === "destination_area")?.evidence_text, "Air to NYC");
+  assert.match(draftInquiryReply(area).en, /preferred arrival airport in the New York area/);
+  assert.deepEqual(analyzeLocally({ body: "Air to NYC via the requested destination EWR." }).pod?.value, ["EWR"]);
+  assert.deepEqual(analyzeLocally({ body: "海运去洛杉矶港" }).pod?.value, ["USLAX"]);
+  for (const body of [
+    "Customer email: Please quote air freight or courier.\nPacking list: Shipping by sea.",
+    "Customer email (S05)\r\nPlease quote air-freight / courier for PO SYNTH-46.\r\nPacking list (S09, same PO)\r\nPO SYNTH-46. Routing: Shanghai to Dubai by sea freight.",
+    "箱单（同一票）：Shipping by sea.\n客户邮件（转发）：We need air freight or courier.",
+  ]) {
+    const conflict = analyzeLocally({ body });
+    assert.equal(conflict.transport_mode, null);
+    assert.equal(conflict.warnings.find(({ code }) => code === "transport_conflict")?.evidence_text, body);
+    assert.match(draftInquiryReply(conflict).en, /while the packing list mentions sea freight/);
+  }
+});
+
+test("Census validates B's latest release, preserves the empty-data contract, and checks share and year-over-year values", () => {
+  assert.equal(census851762.metadata.status, "official");
+  assert.equal(census851762.months.length, 24);
+  assert.equal(census851762.months[0].month, "2024-10");
+  assert.equal(census851762.months.at(-1)?.month, "2026-09");
+  assert.ok(census851762.months.every(({ china_yoy_pct, world_yoy_pct }) => china_yoy_pct !== null && world_yoy_pct !== null));
+  assert.equal(Census851762Schema.safeParse({ metadata: { ...census851762.metadata, status: "api_key_required", retrieved_at: null }, months: [] }).success, true);
+  const testRows = Array.from({ length: 24 }, (_, index) => ({
+    month: `${2024 + Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, "0")}`,
+    china_import_usd: index < 12 ? 100 : 120, world_import_usd: index < 12 ? 200 : 220,
+    china_share_pct: index < 12 ? 50 : 54.55, china_yoy_pct: index < 12 ? null : 20, world_yoy_pct: index < 12 ? null : 10,
+  }));
+  const candidate = { metadata: { ...census851762.metadata, status: "official", retrieved_at: "2026-02-15T00:00:00Z" }, months: testRows };
+  assert.equal(Census851762Schema.safeParse(candidate).success, true);
+  assert.equal(Census851762Schema.safeParse({ ...candidate, months: testRows.slice(1) }).success, false);
+  assert.equal(Census851762Schema.safeParse({ ...candidate, months: testRows.map((row, i) => i === 4 ? { ...row, china_share_pct: 90 } : row) }).success, false);
+  assert.equal(Census851762Schema.safeParse({ ...candidate, months: testRows.map((row, i) => i === 16 ? { ...row, world_yoy_pct: 50 } : row) }).success, false);
+});
+
+test("the abnormal payment example shows original risk clues and human verification actions", () => {
+  const risk = checkRisk(inquiries.find(({ id }) => id === "payment-change")!);
+  assert.equal(risk.level, "high");
+  assert.ok(risk.findings.some(({ evidence_text, verification_action }) => /verify-payment/.test(evidence_text) && /独立登录/.test(verification_action)));
+});

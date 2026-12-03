@@ -1,15 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, Copy, FileSearch, Inbox, Plane, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
+import { ArrowRight, BookOpen, Copy, FileSearch, Inbox, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, Card, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Dialog, Textarea } from "@/components/ui";
+import { ReviewCards } from "@/components/review-card";
 import { ZhihuResults } from "@/components/zhihu-results";
+import { customerCopyIssue, deskStrategies, matchingApproval, routeOptions, type FirstShipmentApproval } from "@/lib/desk-business";
 import { insertEnglishSnippet, readDeskSession, writeDeskSession, type AnalysisResult, type ReplyDraft } from "@/lib/desk-draft";
-import { getActiveExternalRoutes, useLocalAssets } from "@/lib/local-store";
+import { createOrder, inquiryScenes, matchingReviews } from "@/lib/fulfillment";
+import { addOrder, listExternalRoutes, listOrders, useLocalAssets } from "@/lib/local-store";
+import { evaluateRouteStrategy } from "@/lib/rules/route-strategy";
 import { reportMode } from "@/lib/run-mode";
 import type { ZhihuAnchor } from "@/lib/seed-data";
 import type { InquiryAnalysis, InquirySample, RouteProduct } from "@/shared/schema";
+import { RouteLine, StrategyCard } from "./strategy-cards";
 import styles from "./workspace.module.css";
 
 const fieldNames = {
@@ -23,16 +28,15 @@ const fieldNames = {
 const warningNames = {
   ambiguous_date: "货好日歧义", imperial_units: "英制单位", fcc: "FCC 无线核验",
   air_chargeable_weight: "空运计费重 1:167", battery_magnetism: "UN38.3 与磁检", isf: "ISF 10+2",
-  transport_conflict: "运输方式冲突", origin_options: "多个起运机场",
+  transport_conflict: "运输方式冲突", origin_options: "多个起运机场", destination_area: "目的机场待确认",
   packing_confirmation: "件重尺待复核", past_schedule: "拟订船期已过期",
 };
 const riskNames = {
   free_mail_impersonation: "免费邮箱身份核验", reply_to_mismatch: "Reply-To 域名不同",
   suspicious_link: "可疑外链", payment_change_pressure: "收款账户变更",
 };
-const todayInChina = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
 const warningAnchors: Partial<Record<keyof typeof warningNames, string>> = {
-  transport_conflict: "terminals", origin_options: "terminals",
+  transport_conflict: "terminals", origin_options: "terminals", destination_area: "terminals",
   packing_confirmation: "imperial_units", past_schedule: "ocean-cutoff-vgm-si-cy",
 };
 
@@ -52,39 +56,6 @@ function displayValue(value: NonNullable<InquiryAnalysis[keyof typeof fieldNames
   return `${value.length} × ${value.width} × ${value.height} ${value.unit}`;
 }
 
-function eligibleRoutes(routes: RouteProduct[], analysis: InquiryAnalysis, destination: string) {
-  const today = todayInChina.format(new Date());
-  const date = analysis.cargo_ready_date?.value;
-  const ready = date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date > today ? date : today;
-  const mode = analysis.transport_mode?.value;
-  const requiredUnit = analysis.container?.value.unit_type;
-  const weight = analysis.chargeable_weight_kg?.value;
-  return routes.filter((route) => {
-    if (route.transport_mode !== mode || route.pol !== analysis.pol?.value || route.pod !== destination
-      || route.valid_until < today || route.cut_off < ready) return false;
-    if (mode === "ocean") return requiredUnit === route.unit_type;
-    const threshold = route.unit_type.match(/^\+(\d+)kg$/i)?.[1];
-    return !threshold || (weight !== undefined && weight >= Number(threshold));
-  }).sort((a, b) => {
-    const rank = { own_advantage: 0, external_partner: 1, standard_high_cost: 2 };
-    return rank[a.resource_tier] - rank[b.resource_tier] || a.transit_days - b.transit_days;
-  });
-}
-
-function RouteLine({ product }: { product: RouteProduct }) {
-  const air = product.transport_mode === "air";
-  const Icon = air ? Plane : Ship;
-  const external = product.resource_tier === "external_partner";
-  return (
-    <li className={styles.route}>
-      <strong><Icon size={15} aria-hidden="true" />{product.pol}<ArrowRight size={12} aria-hidden="true" />{product.pod}</strong>
-      <Badge tone={external ? "accent" : "neutral"}>{external ? "商务新录入" : "示例产品"}</Badge>
-      <p>{product.carrier_service}</p>
-      <small>{product.transit_days} 天 · {product.unit_type} · ETD {product.etd.slice(5)}</small>
-    </li>
-  );
-}
-
 export function DeskWorkspace({ inquiries, products, anchors }: {
   inquiries: InquirySample[];
   products: RouteProduct[];
@@ -100,6 +71,10 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
   const [error, setError] = useState("");
   const [anchorId, setAnchorId] = useState("");
   const [restored, setRestored] = useState(false);
+  const [inquiryId, setInquiryId] = useState("");
+  const [approvals, setApprovals] = useState<FirstShipmentApproval[]>([]);
+  const [selected, setSelected] = useState<RouteProduct | null>(null);
+  const [orderError, setOrderError] = useState("");
   const knowledge = useRef<HTMLElement>(null);
   useEffect(() => {
     const saved = readDeskSession();
@@ -108,26 +83,26 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
       setText(saved.text);
       setResult(saved.result);
       setDraft(saved.draft);
+      setInquiryId(saved.inquiryId ?? (saved.result ? crypto.randomUUID() : ""));
+      setApprovals(saved.approvals ?? []);
     }
     setRestored(true);
   }, []);
   useEffect(() => {
-    if (restored) writeDeskSession({ sampleId, text, result, draft });
-  }, [restored, sampleId, text, result, draft]);
-  const { externalRoutes } = useLocalAssets();
+    if (restored) writeDeskSession({ sampleId, text, result, draft, inquiryId, approvals });
+  }, [restored, sampleId, text, result, draft, inquiryId, approvals]);
+  const { externalRoutes, knowledgeCards, orders } = useLocalAssets();
+  const order = orders.find((item) => item.inquiry_id === inquiryId);
   const sample = inquiries.find((item) => item.id === sampleId);
-  const allRoutes = [...products, ...getActiveExternalRoutes(externalRoutes)];
   const analysis = result?.analysis;
-  const destinations = analysis?.pod?.value ?? [];
   const routeNeedsConfirmation = analysis?.warnings.some(({ code }) => code === "transport_conflict" || code === "origin_options");
   const missingContainer = analysis?.transport_mode?.value === "ocean" && !analysis.container;
-  const pricePressure = /(?:another|competing|other) (?:forwarder|broker)|match (?:their|the) rate|beat (?:their|the)/i.test(text);
-  const strategyAnchors = analysis && !routeNeedsConfirmation && !missingContainer ? destinations.map((destination) => {
-    const route = eligibleRoutes(allRoutes, analysis, destination)[0];
-    if (!route) return "external_sourcing";
-    if (pricePressure || route.resource_tier === "standard_high_cost") return "cost_approval";
-    return route.resource_tier;
-  }) : [];
+  const ready = analysis && !analysis.missing_fields.includes("明确的货好日") ? analysis.cargo_ready_date?.value : undefined;
+  const strategies = analysis ? deskStrategies(analysis, text, externalRoutes) : [];
+  const strategyAnchors = strategies.map(({ mode }) => ({
+    优势直配模式: "own_advantage", 外部合作资源命中模式: "external_partner",
+    外部供应商整合模式: "external_sourcing", 成本价维护评估与特批模式: "cost_approval",
+  })[mode]);
   const suggested = [...new Set([
     ...(analysis?.warnings.map(({ code }) => warningAnchors[code] ?? code) ?? []),
     ...(result?.risk.findings.map(({ code }) => code) ?? []),
@@ -136,16 +111,18 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
   ])].flatMap((id) => anchors.find((anchor) => anchor.id === id) ?? []);
   const activeAnchor = anchors.find(({ id }) => id === anchorId);
   const oceanBackup = analysis?.transport_mode?.value === "air" && /\bocean option\b/i.test(text)
-    ? products.filter((route) => route.transport_mode === "ocean" && route.pod === "USLAX"
-      && route.resource_tier === "own_advantage" && route.valid_until >= todayInChina.format(new Date())).slice(0, 2) : [];
+    ? evaluateRouteStrategy({ transport_mode: "ocean", pol: "CNYTN", pod: "USLAX", cargo_ready_date: ready }).flatMap(routeOptions)
+      .filter(({ resource_tier, pod }) => resource_tier === "own_advantage" && pod === "USLAX").slice(0, 2) : [];
   const alternateAir = analysis?.transport_mode?.value === "air" && /\bHKG as an alternative\b/i.test(text)
-    ? eligibleRoutes(allRoutes, { ...analysis, pol: { value: "HKG", evidence_text: "HKG" } }, "LAX") : [];
+    ? deskStrategies({ ...analysis, pol: { value: "HKG", evidence_text: "HKG" } }, text, externalRoutes).flatMap(routeOptions) : [];
 
   function changeText(next: string, id = "") {
     setSampleId(id);
     setText(next);
     setResult(null);
     setDraft(null);
+    setInquiryId("");
+    setApprovals([]);
     setCopyStatus("");
     setError("");
     setAnchorId("");
@@ -162,6 +139,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
       if (!response.ok) throw new Error();
       const data: AnalysisResult = await response.json();
       reportMode("llm", data.mode);
+      setInquiryId((current) => current || crypto.randomUUID());
       setResult(data);
       setDraft(data.draft);
       setCopyStatus("");
@@ -174,6 +152,8 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
 
   async function copyEnglish() {
     if (!draft?.en.trim()) return;
+    const issue = customerCopyIssue(draft.en, strategies, externalRoutes, inquiryId, ready, approvals);
+    if (issue) { setCopyStatus(issue); return; }
     try {
       await navigator.clipboard.writeText(draft.en);
       setCopyStatus("已复制英文回复。");
@@ -181,6 +161,35 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
       englishDraft.current?.focus();
       englishDraft.current?.select();
       setCopyStatus("无法访问剪贴板，请手动复制已选中的英文回复。");
+    }
+  }
+
+  function guardManualCopy(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const { selectionStart, selectionEnd, value } = event.currentTarget;
+    const issue = customerCopyIssue(value.slice(selectionStart, selectionEnd), strategies, externalRoutes, inquiryId, ready, approvals);
+    if (issue) { event.preventDefault(); setCopyStatus(issue); }
+  }
+
+  function adoptStrategy(en: string, zh: string) {
+    setDraft((current) => current && {
+      en: insertEnglishSnippet(current.en, en),
+      zh: current.zh.includes(zh) ? current.zh : current.zh.replace(/\s*顺祝商祺！\s*$/, "") + `\n\n${zh}\n\n顺祝商祺！`,
+    });
+    setCopyStatus("");
+  }
+
+  function confirmOrder() {
+    if (!selected || !analysis || !inquiryId) return;
+    const matching = deskStrategies(analysis, text, listExternalRoutes()).flatMap(routeOptions)
+      .some(({ id, etd }) => id === selected.id && etd === selected.etd);
+    if (!matching) { setOrderError("该方案已失效，请重新查找航线后再确认。"); return; }
+    try {
+      if (!listOrders().some((item) => item.inquiry_id === inquiryId)) {
+        addOrder(createOrder(`TP-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, inquiryId, selected, analysis, new Date().toISOString()));
+      }
+      setSelected(null);
+    } catch (error) {
+      setOrderError(error instanceof RangeError ? error.message : "订单未保存，请检查浏览器存储权限后重试。");
     }
   }
 
@@ -260,6 +269,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
               <button type="button" className="inline-action" onClick={() => openKnowledge(warningAnchors[item.code] ?? item.code)}>
                 <BookOpen size={13} />查相关经验
               </button>
+              {item.code === "destination_area" && <Link href="/hub?card=nyc-arrival-airport" className="inline-action">查看纽约机场核对卡</Link>}
             </article>)}
           </div>
         </Card>
@@ -270,35 +280,30 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
           <div className="panel-heading"><h2><Send size={17} />双语回复草稿</h2></div>
           {draft ? <div className={styles.editor}>
             <label htmlFor="reply-en">英文回复</label>
-            <Textarea id="reply-en" lang="en" rows={10} value={draft.en} ref={englishDraft} disabled={analyzing}
+            <Textarea id="reply-en" lang="en" rows={10} value={draft.en} ref={englishDraft} disabled={analyzing} onCopy={guardManualCopy}
               onChange={(event) => { setDraft({ ...draft, en: event.target.value }); setCopyStatus(""); }} />
             <Button variant="secondary" size="sm" onClick={copyEnglish} disabled={analyzing || !draft.en.trim()}>
               <Copy size={14} />复制英文回复
             </Button>
             {copyStatus && <p className="muted" role="status">{copyStatus}</p>}
             <label htmlFor="reply-zh">中文回复</label>
-            <Textarea id="reply-zh" lang="zh-CN" rows={8} value={draft.zh} disabled={analyzing}
+            <Textarea id="reply-zh" lang="zh-CN" rows={8} value={draft.zh} disabled={analyzing} onCopy={guardManualCopy}
               onChange={(event) => setDraft({ ...draft, zh: event.target.value })} />
           </div> : <p className="section-body muted">解析询盘后生成回复。</p>}
         </Card>
         <Card>
           <div className="panel-heading"><h2><Ship size={17} />航线资源</h2><Link href="/hub" className="inline-action">查看资源库 <ArrowRight size={13} /></Link></div>
-          {!analysis && <ul className={styles.routeList}>{products.slice(0, 2).map((product) => <RouteLine key={product.id} product={product} />)}</ul>}
-          {analysis && !destinations.length && <p className="section-body muted">确认起讫地后可查询航线。</p>}
+          {!analysis && <ul className={styles.routeList}>{products.slice(0, 2).map((product, i) => <RouteLine key={product.id} product={product} main={!i} />)}</ul>}
+          {analysis && !routeNeedsConfirmation && !missingContainer && !strategies.length && <p className="section-body muted">确认运输方式和起讫地后可查询航线。</p>}
           {routeNeedsConfirmation && <p className="section-body muted">请先核对运输方式或按起运机场分别核价。</p>}
           {missingContainer && <p className="section-body muted">请先确认箱型与箱量。</p>}
-          {analysis && !routeNeedsConfirmation && !missingContainer && destinations.map((destination) => {
-            const candidates = eligibleRoutes(allRoutes, analysis, destination);
-            const tier = candidates[0]?.resource_tier;
-            const mode = !candidates.length ? "外部供应商整合模式"
-              : pricePressure || tier === "standard_high_cost" ? "成本价维护评估与特批模式"
-              : tier === "external_partner" ? "外部合作资源命中模式" : "优势直配模式";
-            return <section className={styles.lane} key={destination}>
-              <div className={styles.laneTitle}><h3>{destination}</h3><Badge tone={candidates.length && !pricePressure ? "accent" : "warning"}>{mode}</Badge></div>
-              {candidates.length ? <ul className={styles.routeList}>{candidates.map((product) => <RouteLine key={product.id} product={product} />)}</ul>
-                : <p className="section-body muted">{analysis.pol ? "暂无有效覆盖，请向商务确认船期或航班、费用与有效期。" : "请先核对起运地。"}</p>}
-              {candidates.length > 0 && (pricePressure || tier === "standard_high_cost") && <p className={styles.guard}>首票支持须经主管批准。先核实货好日、同行报价范围及后续货量。</p>}
-            </section>;
+          {order && <div className="section-body"><Link href={`/timeline?order=${order.id}`} className="inline-action">查看已成交订单 {order.id} <ArrowRight size={14} /></Link></div>}
+          {strategies.map((strategy) => {
+            const product = strategy.mode === "成本价维护评估与特批模式" ? strategy.evaluated_product : undefined;
+            const approval = product && approvals.find((item) => matchingApproval(item, inquiryId, product, ready));
+            return <StrategyCard key={`${inquiryId}-${strategy.mode}-${strategy.pod}-${product?.id ?? ""}`} {...{ strategy, inquiryId, ready, approval }}
+              onDraft={adoptStrategy} onSelect={!order ? (route) => { setOrderError(""); setSelected(route); } : undefined}
+              onApproval={(record) => setApprovals((current) => [...current.filter((item) => item.product_id !== record.product_id), record])} />;
           })}
           {alternateAir.length > 0 && <section className={styles.lane}><h3 className={styles.laneTitle}>HKG 备选</h3><ul className={styles.routeList}>{alternateAir.map((product) => <RouteLine key={product.id} product={product} />)}</ul></section>}
           {oceanBackup.length > 0 && <section className={styles.lane}><h3 className={styles.laneTitle}>海运备选 · 待核箱型</h3><ul className={styles.routeList}>{oceanBackup.map((product) => <RouteLine key={product.id} product={product} />)}</ul></section>}
@@ -306,6 +311,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
         <section className="panel" ref={knowledge}>
           <div className="panel-heading"><h2><BookOpen size={17} />前辈怎么说</h2></div>
           <div className={styles.knowledge}>
+            <ReviewCards cards={routeNeedsConfirmation ? [] : matchingReviews(knowledgeCards, inquiryScenes(analysis))} />
             <div className={styles.anchorList}>
               {suggested.map((anchor) => <Button key={anchor.id} variant="secondary" size="sm"
                 aria-pressed={anchorId === anchor.id} onClick={() => setAnchorId(anchor.id)}>{anchor.aliases[0]}</Button>)}
@@ -319,6 +325,14 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
           </div>
         </section>
       </div>
+      <Dialog open={!!selected} onClose={() => setSelected(null)} title="人工确认成交">
+        {selected && <div className={styles.strategyBody}>
+          <p>{selected.pol} → {selected.pod} · ETD {selected.etd} · {selected.carrier_service}</p>
+          <p className="muted">请确认客户已接受此方案。承运人回执和实际履约节点在时间线单独确认。</p>
+          {orderError && <p role="alert" className="error-text">{orderError}</p>}
+          <Button onClick={confirmOrder}>确认成交并保存订单</Button>
+        </div>}
+      </Dialog>
     </div>
   );
 }

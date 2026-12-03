@@ -4,8 +4,10 @@ import { Save } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { Button, Input, Textarea } from "@/components/ui";
+import { arrivalDate, type RoutePrefill } from "@/lib/desk-business";
 import { addExternalRoute } from "@/lib/local-store";
-import { SupplierEntrySchema } from "@/shared/schema";
+import { normalizeAirTier, normalizeContainer, normalizeTerminalCode } from "@/lib/rules/route-strategy";
+import { SupplierEntrySchema, type TransportMode } from "@/shared/schema";
 
 import styles from "../workspace-modules.module.css";
 
@@ -17,17 +19,20 @@ const fields = [
   { name: "unit_type", label: "箱型 / 计费重档位", placeholder: "40HQ 或 +500kg" },
   { name: "transit_days", label: "运程（天）", type: "number", min: 1, step: 1 },
   { name: "etd", label: "预计起运 ETD", type: "date" },
-  { name: "eta", label: "预计抵达 ETA", type: "date" },
   { name: "cut_off", label: "截单 / 截关日期", type: "date" },
   { name: "valid_until", label: "运价有效期至", type: "date" },
   { name: "cost_floor_usd", label: "成本底价 (USD)", type: "number", min: 0.01, step: 0.01 },
   { name: "guide_quote_usd", label: "指导价 (USD)", type: "number", min: 0.01, step: 0.01 },
 ] as const;
 
-type ExternalRouteFormProps = { onCancel: () => void; onSave: () => void };
+type ExternalRouteFormProps = { prefill?: RoutePrefill; onCancel: () => void; onSave: () => void };
 
-export function ExternalRouteForm({ onCancel, onSave }: ExternalRouteFormProps) {
+export function ExternalRouteForm({ prefill, onCancel, onSave }: ExternalRouteFormProps) {
   const [error, setError] = useState("");
+  const [mode, setMode] = useState<TransportMode>(prefill?.transport_mode ?? "ocean");
+  const [etd, setEtd] = useState("");
+  const [days, setDays] = useState("");
+  const eta = arrivalDate(etd, Number(days));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,15 +40,15 @@ export function ExternalRouteForm({ onCancel, onSave }: ExternalRouteFormProps) 
     const get = (name: string) => String(data.get(name) ?? "").trim();
     const parsed = SupplierEntrySchema.safeParse({
       id: `external-${crypto.randomUUID()}`,
-      transport_mode: get("transport_mode"),
-      pol: get("pol").toUpperCase(),
-      pod: get("pod").toUpperCase(),
+      transport_mode: mode,
+      pol: normalizeTerminalCode(get("pol"), mode),
+      pod: normalizeTerminalCode(get("pod"), mode),
       supplier_code: get("supplier_code"),
       carrier_service: get("carrier_service"),
-      unit_type: get("unit_type"),
+      unit_type: mode === "ocean" ? normalizeContainer(get("unit_type")) : normalizeAirTier(get("unit_type")),
       transit_days: Number(get("transit_days")),
       etd: get("etd"),
-      eta: get("eta"),
+      eta,
       cut_off: get("cut_off"),
       valid_until: get("valid_until"),
       cost_floor_usd: Number(get("cost_floor_usd")),
@@ -70,7 +75,7 @@ export function ExternalRouteForm({ onCancel, onSave }: ExternalRouteFormProps) 
     <form className={styles.routeForm} onSubmit={submit}>
       <label className={styles.formField}>
         运输方式
-        <select name="transport_mode" className={styles.select}>
+        <select name="transport_mode" className={styles.select} value={mode} onChange={(event) => setMode(event.target.value as TransportMode)}>
           <option value="ocean">海运</option>
           <option value="air">空运</option>
         </select>
@@ -78,11 +83,16 @@ export function ExternalRouteForm({ onCancel, onSave }: ExternalRouteFormProps) 
       <div className={styles.formGrid}>
         {fields.map(({ name, label, ...inputProps }) => (
           <label className={styles.formField} key={name}>
-            {label}
-            <Input name={name} required {...inputProps} />
+            {name === "cost_floor_usd" || name === "guide_quote_usd" ? `${label}／${mode === "air" ? "kg CW" : "规格单位"}` : label}
+            <Input name={name} required {...inputProps}
+              {...(name === "etd" ? { value: etd, onChange: (event) => setEtd(event.target.value) }
+                : name === "transit_days" ? { value: days, onChange: (event) => setDays(event.target.value) }
+                  : { defaultValue: name === "pol" || name === "pod" || name === "unit_type" ? prefill?.[name] : undefined })} />
           </label>
         ))}
+        <label className={styles.formField}>预计抵达 ETA <Input type="date" value={eta} readOnly /></label>
       </div>
+      {mode === "air" && prefill?.cw && <p className="muted">参考计费重 {prefill.cw} kg，请按航司费率核定重量档。</p>}
       <label className={styles.formField}>
         附加费备注
         <Textarea name="remarks" rows={2} placeholder="如美国目的港费用、舱位确认条件" />

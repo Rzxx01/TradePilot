@@ -17,7 +17,7 @@ const fee = /(?:(?:local|port|origin|destination|handling|documentation) (?:char
 const feeBefore = new RegExp(fee.source + "\\s*(?:(?:amounts? to|totals?|of|is|are|合计|总计|共计|为|是)\\s*)*[:：]?\\s*$", "i");
 const feeAfter = new RegExp("^\\s*(?:(?:in|for)\\s+)?(?:(?:origin|destination)\\s+)?" + fee.source, "i");
 
-function freightRates(clause: string) {
+export function freightRates(clause: string) {
   return [...clause.matchAll(amounts)].flatMap((match) => {
     const prefix = clause.slice(0, match.index).split(/,\s+|\bbut\b|\bwhile\b|而|但/i).at(-1) ?? "";
     const suffix = clause.slice(match.index + match[0].length);

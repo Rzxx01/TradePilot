@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Dialog, Tabs } from "@/components/ui";
 import { ZhihuResults } from "@/components/zhihu-results";
 import { insertEnglishSnippet, readDeskSession, writeDeskSession } from "@/lib/desk-draft";
+import type { RoutePrefill } from "@/lib/desk-business";
 import { getActiveExternalRoutes, removeExternalRoute, useLocalAssets } from "@/lib/local-store";
 import type { ZhihuAnchor } from "@/lib/seed-data";
 import type { KnowledgeCard, RouteProduct } from "@/shared/schema";
@@ -27,20 +28,21 @@ type HubWorkspaceProps = {
   cards: KnowledgeCard[];
   anchors: ZhihuAnchor[];
   initialCard?: string;
+  prefill?: RoutePrefill;
 };
 
-export function HubWorkspace({ products, cards, anchors, initialCard }: HubWorkspaceProps) {
+export function HubWorkspace({ products, cards, anchors, initialCard, prefill }: HubWorkspaceProps) {
   const { externalRoutes, knowledgeCards } = useLocalAssets();
   const [tab, setTab] = useState(initialCard ? "cards" : "routes");
   const [cardId, setCardId] = useState(initialCard);
   const [draft, setDraft] = useState<string | null>(null);
   const knowledge = useRef<HTMLElement>(null);
   useEffect(() => setDraft(readDeskSession()?.draft?.en ?? null), []);
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(Boolean(prefill));
   const [pendingRemoval, setPendingRemoval] = useState<RouteProduct | null>(null);
   const [notice, setNotice] = useState("");
   const routes = [...externalRoutes, ...products];
-  const allCards = [...knowledgeCards, ...cards];
+  const allCards = [...knowledgeCards].reverse().concat(cards);
   const activeAnchor = cardId ? anchors.find((anchor) => anchor.card_id === cardId) : undefined;
   const activeExternalIds = new Set(getActiveExternalRoutes(externalRoutes).map((route) => route.id));
 
@@ -72,6 +74,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard }: HubWorks
         </Button>
       </div>
       {notice && <p className={styles.notice} role="status">{notice}</p>}
+      {prefill && !showForm && <Link className="inline-action" href="/desk">返回工作台重查航线 <ArrowRight size={14} aria-hidden="true" /></Link>}
 
       {tab === "routes" ? (
         <section className="panel" aria-label="航线运价">
@@ -156,7 +159,9 @@ export function HubWorkspace({ products, cards, anchors, initialCard }: HubWorks
               <p className={styles.knowledgeSummary}>{card.summary}</p>
               <details className={styles.cardDetails} open={card.id === cardId || undefined}>
                 <summary>业务要点</summary>
-                <p>{card.content}</p>
+                <p className={styles.reviewContent}>{card.content}</p>
+                {card.review_details?.english && <blockquote lang="en">{card.review_details.english}</blockquote>}
+                {!!card.review_details?.topics.length && <p className="muted">{card.review_details.topics.join(" · ")}</p>}
               </details>
               <div className={styles.knowledgeLinks}>
                 {anchors.some((anchor) => anchor.card_id === card.id) && <Button size="sm" variant="secondary"
@@ -199,6 +204,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard }: HubWorks
 
       <Dialog open={showForm} onClose={() => setShowForm(false)} title="录入外部航线">
         {showForm && <ExternalRouteForm
+          prefill={prefill}
           onCancel={() => setShowForm(false)}
           onSave={() => {
             setTab("routes");

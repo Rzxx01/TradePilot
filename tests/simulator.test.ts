@@ -214,8 +214,8 @@ test("B12 air cargo requires a compliance check before the final rate", () => {
   assert.match(result.blockedAttempts[0].message, /UN38.3/);
 });
 
-test("B knowledge assets cover all anchors and A2 review cards", () => {
-  assert.equal(cards.length, 18);
+test("knowledge assets include the M3 cards and cover all anchors and A2 review cards", () => {
+  assert.equal(cards.length, 20);
   assert.equal(zhihuAnchors.length, 26);
   assert.equal(zhihuCache.length, zhihuAnchors.length);
   assert.ok(scenario.scorecard.card_ids.every((id) => cards.some((card) => card.id === id)));

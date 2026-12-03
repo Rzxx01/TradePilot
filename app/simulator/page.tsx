@@ -1,5 +1,6 @@
 import { scenario, operationNames } from "@/lib/state-machine";
 import { cards } from "@/lib/seed-data";
+import { sceneTags } from "@/lib/fulfillment";
 import Link from "next/link";
 import { SimulatorWorkspace } from "./workspace";
 
@@ -14,6 +15,7 @@ export default function SimulatorPage() {
     <SimulatorWorkspace
       opening={scenario.opening_en} stages={scenario.stages.map(({ id, title }) => ({ id, title }))}
       operationNames={operationNames}
+      reviewTags={sceneTags("ocean", "CNYTN", "USLAX", "851762")}
       knowledge={Object.fromEntries(cards.filter(({ id }) => scenario.scorecard.card_ids.includes(id)).map(({ id, title }) => [id, title]))}
     />
   </>;

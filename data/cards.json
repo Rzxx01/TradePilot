@@ -275,5 +275,25 @@
     "source_type": "system",
     "official_url": "https://www.ecfr.gov/current/title-46/chapter-IV/subchapter-B/part-520",
     "zhihu_url": "https://www.zhihu.com/search?type=content&q=%E7%BE%8E%E7%BA%BF%E6%B5%B7%E8%BF%90%20GRI%20PSS%20FMC%20%E8%BF%90%E4%BB%B7%E7%94%9F%E6%95%88%20%E6%97%A5%E6%9C%9F%20carrier%20cargo%20receipt%20full%20gate-in%20%E9%87%8D%E6%9F%9C%E8%BF%9B%E5%9C%BA%20%E8%AE%A2%E8%88%B1"
+  },
+  {
+    "id": "nyc-arrival-airport",
+    "title": "纽约地区的目的机场核对",
+    "summary": "看到 Air to NYC 时，保留客户原词并核对具体机场后核价。",
+    "content": "纽约地区内可见 JFK、EWR、LGA 等机场代码。空运报价前问清需要核对的到达机场，并确认具体服务条件。海运的纽约港按相应海港代码核对。资料来自 A 组货代基础知识库第 1、3、12 章。",
+    "tags": ["空运", "NYC", "IATA", "目的机场"],
+    "source_type": "system",
+    "official_url": "https://www.iata.org/en/publications/directories/code-search/",
+    "zhihu_url": null
+  },
+  {
+    "id": "planned-and-actual-milestones",
+    "title": "用 ETD、ETA、ATD 核对履约时间",
+    "summary": "计划离港与实际离港分别记录。凭据和时间齐全后更新节点。",
+    "content": "ETD 和 ETA 分别用于预计离开和预计抵达，ATD 是实际离开时间。核对承运人更新后，按通知的当地时区记录实绩，并对照 ETA 更新客户。订舱受理、书面确认和实际离港分别核对。资料来自 A 组货代基础知识库第 9、10 章。",
+    "tags": ["履约", "ETD", "ETA", "ATD"],
+    "source_type": "system",
+    "official_url": null,
+    "zhihu_url": null
   }
 ]
