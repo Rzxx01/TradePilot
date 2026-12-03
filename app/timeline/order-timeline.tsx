@@ -6,10 +6,10 @@ import { useState, type FormEvent } from "react";
 
 import { Badge, Button, Dialog, Input } from "@/components/ui";
 import { ReviewCardForm } from "@/components/review-card";
-import { confirmOrderNode, sceneTags } from "@/lib/fulfillment";
+import { confirmOrderNode, milestoneParts, sceneTags } from "@/lib/fulfillment";
 import { addOrder, listOrders, useLocalAssets } from "@/lib/local-store";
 import { OCEAN_MILESTONE_TEMPLATES } from "@/lib/rules/ocean-milestones";
-import type { DemoOrder, KnowledgeCard } from "@/shared/schema";
+import type { DemoOrder, KnowledgeCard, MilestonePart } from "@/shared/schema";
 
 import styles from "../workspace-modules.module.css";
 
@@ -36,9 +36,9 @@ const confirmations: Record<string, string> = {
   booking: "已收到订舱确认，班次及截点详见回执。",
   empty_pickup: "车队已提空柜，提箱记录见凭据。",
   cutoff: "本票适用的截点事项已核对，完成情况见凭据。",
-  isf_ams: "已收到申报回执。", isf: "已收到代理的申报回执。",
+  isf: "已收到代理的申报回执。",
   arrival: "已确认实际到达，请继续核对放货和提货条件。",
-  delivery: "已取得交付记录。", delivery_empty_return: "已取得提柜与还空记录。",
+  delivery: "已取得交付记录。",
 };
 
 function plannedTime(value: string) {
@@ -50,11 +50,20 @@ function plannedTime(value: string) {
     : `计划 ${dateTime.format(new Date(value))} 北京时间`;
 }
 
+function ActualEvidence({ confirmed_at, evidence_reference }: Pick<DemoOrder["nodes"][number], "confirmed_at" | "evidence_reference">) {
+  return <>
+    {confirmed_at && <time className={styles.secondary} dateTime={confirmed_at}>
+      实际 {confirmed_at.slice(0, 16).replace("T", " ")} UTC{confirmed_at.match(/[+-]\d{2}:\d{2}$/)?.[0]}
+    </time>}
+    {evidence_reference && <p className={styles.secondary}>凭据 {evidence_reference}</p>}
+  </>;
+}
+
 export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initialOrder?: string; demoOrder: DemoOrder; demoReview: KnowledgeCard }) {
   const { orders, knowledgeCards } = useLocalAssets();
   const [orderId, setOrderId] = useState(initialOrder ?? "");
   const [error, setError] = useState("");
-  const [confirming, setConfirming] = useState<DemoOrder["nodes"][number] | null>(null);
+  const [confirming, setConfirming] = useState<{ orderId: string; key: string; label: string; part?: MilestonePart } | null>(null);
   const order = orders.find((item) => item.id === orderId) ?? orders.at(-1);
   const mode = order?.product.transport_mode ?? "ocean";
   const ModeIcon = mode === "air" ? Plane : Ship;
@@ -62,11 +71,11 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
 
   function confirmMilestone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const current = listOrders().find((item) => item.id === order?.id);
+    const current = listOrders().find((item) => item.id === confirming?.orderId);
     if (!current || !confirming) return;
     const values = new FormData(event.currentTarget);
     try {
-      const updated = confirmOrderNode(current, confirming.key, String(values.get("actual") ?? ""), String(values.get("reference") ?? ""));
+      const updated = confirmOrderNode(current, confirming.key, String(values.get("actual") ?? ""), String(values.get("reference") ?? ""), new Date(), confirming.part);
       if (updated !== current) addOrder(updated);
       setConfirming(null);
       setError("");
@@ -112,27 +121,41 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
         {milestones.length === 0 && <p className={styles.statusBody}>暂无已安排的履约节点。</p>}
         <ol className={styles.milestones}>
           {milestones.map((milestone) => {
+            const parts = milestoneParts.get(milestone.key);
+            const confirmedParts = parts?.filter(({ key }) => Boolean(milestone.parts?.[key])).length ?? 0;
+            const confirmed = parts ? confirmedParts === parts.length : Boolean(milestone.confirmed_at && milestone.evidence_reference);
+            const note = !parts && confirmed ? milestone.key === "departure"
+              ? (mode === "air" ? "已起飞，已登记 ATD。" : "已离港，已登记 ATD。") : confirmations[milestone.key] : nodeNotes[milestone.key];
+            const status = confirmed ? "已确认" : confirmedParts ? "部分确认" : !parts && milestone.confirmed_at
+              ? "早期记录" : milestone.scheduled_at ? "计划" : "待安排／待核";
             return (
               <li key={milestone.key}>
-                <span className={styles.milestoneMarker} data-confirmed={Boolean(milestone.confirmed_at)}>
-                  {milestone.confirmed_at ? <Check size={14} aria-hidden="true" /> : <span />}
+                <span className={styles.milestoneMarker} data-confirmed={confirmed}>
+                  {confirmed ? <Check size={14} aria-hidden="true" /> : <span />}
                 </span>
                 <div>
                   <strong>{milestone.label}</strong>
-                  <p className={styles.secondary}>{milestone.evidence_reference
-                    ? milestone.key === "departure" ? (mode === "air" ? "已起飞，已登记 ATD。" : "已离港，已登记 ATD。") : confirmations[milestone.key]
-                    : nodeNotes[milestone.key]}</p>
+                  {note && <p className={styles.secondary}>{note}</p>}
                   {milestone.scheduled_at ? <time className={styles.secondary} dateTime={milestone.scheduled_at}>{plannedTime(milestone.scheduled_at)}</time>
-                    : order && !milestone.confirmed_at && <p className={styles.secondary}>计划时间待核</p>}
-                  {milestone.confirmed_at && <time className={styles.secondary} dateTime={milestone.confirmed_at}>
-                    实际 {milestone.confirmed_at.slice(0, 16).replace("T", " ")} UTC{milestone.confirmed_at.match(/[+-]\d{2}:\d{2}$/)?.[0]}
-                  </time>}
-                  {milestone.evidence_reference && <p className={styles.secondary}>凭据 {milestone.evidence_reference}</p>}
-                  {order && !milestone.confirmed_at && <Button size="sm" variant="ghost" onClick={() => { setConfirming(milestone); setError(""); }}
+                    : order && !confirmed && <p className={styles.secondary}>计划时间待核</p>}
+                  {parts && (milestone.confirmed_at || milestone.evidence_reference) && <p className={styles.secondary}>早期合并记录，具体事项待核。</p>}
+                  <ActualEvidence {...milestone} />
+                  {order && parts && <div className={styles.milestoneParts}>
+                    {parts.map(({ key, label }) => {
+                      const receipt = milestone.parts?.[key];
+                      return <section key={key} aria-label={label}>
+                        <strong>{label}</strong> <Badge tone={receipt ? "accent" : "neutral"}>{receipt ? "已确认" : "待核"}</Badge>
+                        {receipt ? <ActualEvidence {...receipt} /> : <Button size="sm" variant="ghost"
+                          onClick={() => { setConfirming({ orderId: order.id, key: milestone.key, label, part: key }); setError(""); }}
+                          aria-label={`确认子项 ${label}`}>登记实际与凭据</Button>}
+                      </section>;
+                    })}
+                  </div>}
+                  {order && !parts && !milestone.confirmed_at && <Button size="sm" variant="ghost"
+                    onClick={() => { setConfirming({ orderId: order.id, key: milestone.key, label: milestone.label }); setError(""); }}
                     aria-label={`确认节点 ${milestone.label}`}>登记实际与凭据</Button>}
                 </div>
-                {order && <Badge tone={milestone.evidence_reference ? "accent" : "neutral"}>{milestone.confirmed_at
-                  ? milestone.evidence_reference ? "已确认" : "早期记录" : milestone.scheduled_at ? "计划" : "待安排／待核"}</Badge>}
+                {order && <Badge tone={confirmed ? "accent" : "neutral"}>{status}</Badge>}
               </li>
             );
           })}
@@ -161,7 +184,7 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
           <div className="panel-heading">
             <h2><ClipboardCheck size={18} aria-hidden="true" /> 单票复盘</h2>
           </div>
-          {order?.nodes.some(({ confirmed_at }) => confirmed_at) ? <div className="section-body">
+          {order?.nodes.some(({ confirmed_at, parts }) => confirmed_at || (parts && Object.keys(parts).length)) ? <div className="section-body">
             <p className="muted">核对计划与已确认节点、异常费用和客户沟通，记录可复用的处理经验。</p>
             <ReviewCardForm key={order.id} cardId={`review-${order.id}`} existing={knowledgeCards.find(({ id }) => id === `review-${order.id}`)}
               example={order.id === demoOrder.id ? demoReview : undefined}

@@ -349,6 +349,9 @@
 .recalledReviews h3 { margin-block: 4px; }
 .recalledReviews p { color: var(--muted); }
 .recalledReviews blockquote, .cardDetails blockquote { margin: 6px 0; overflow-wrap: anywhere; }
+.milestoneParts { display: grid; gap: 6px; margin-top: 8px; }
+.milestoneParts section { border-inline-start: 2px solid var(--line); padding-inline-start: 8px; }
+.milestoneParts button { display: block; }
 .reviewContent { white-space: pre-line; overflow-wrap: anywhere; }
 .routeForm input, .routeForm textarea { min-width: 0; }
 .trend { margin: 0 0 14px; max-width: 620px; }

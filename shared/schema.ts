@@ -308,6 +308,9 @@ export const SimulatorStateSchema = z.object({
 }).strict();
 export type SimulatorState = z.infer<typeof SimulatorStateSchema>;
 
+const MilestonePartSchema = z.enum(["isf", "ams", "pickup", "empty_return"]);
+export type MilestonePart = z.infer<typeof MilestonePartSchema>;
+
 export const DemoOrderSchema = z.object({
   id: text,
   inquiry_id: text.optional(),
@@ -320,6 +323,10 @@ export const DemoOrderSchema = z.object({
     scheduled_at: timestamp.nullable(),
     confirmed_at: timestamp.nullable(),
     evidence_reference: text.max(160).optional(),
+    parts: z.partialRecord(MilestonePartSchema, z.object({
+      confirmed_at: timestamp,
+      evidence_reference: text.max(160),
+    }).strict()).optional(),
   }).strict()),
 }).strict();
 export type DemoOrder = z.infer<typeof DemoOrderSchema>;

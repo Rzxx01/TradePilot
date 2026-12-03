@@ -53,7 +53,7 @@ const readyDatePattern = new RegExp(
 const toNumber = (raw: string) => Number(raw.replaceAll(",", ""));
 const toCount = (raw: string) => countWords.indexOf(raw.toLowerCase()) > 0 ? countWords.indexOf(raw.toLowerCase()) : toNumber(raw);
 const todayInChina = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
-const airRequest = /\b(?:air\s*(?:freight|quote|cargo|shipment)|air\s+to|by air|(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+)?flight)\b|空运/i;
+const airRequest = /\b(?:air[\s-]*(?:freight|quote|cargo|shipment)|air\s+to|by air|(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+)?flight)\b|空运/i;
 const oceanRequest = /\b(?:ocean\s+(?:freight|FCL|LCL)|sea\s*(?:freight|quote|shipment)|by sea|FCL|LCL|vessel)\b|海运/i;
 const packageMeasure = /\bper[- ](?:package|carton|pallet|piece)\b/i;
 const weightPattern = /\b(\d[\d,]*(?:\.\d+)?)\s*(kg(?:s)?|kilograms?|lb(?:s)?|pounds?)\b/gi;
@@ -84,12 +84,14 @@ function destinations(text: string, terminals: Terminals) {
 }
 
 function transportConflict(body: string) {
-  const packing = body.match(/^[ \t]*(?:packing list|箱单)\s*[:：][^\r\n]+/im);
-  if (packing?.index !== undefined && oceanRequest.test(packing[0])) {
-    const message = body.slice(0, packing.index).match(/^[ \t]*(?:customer email|客户邮件)\s*[:：]([\s\S]+)$/im);
-    if (message?.index !== undefined && (airRequest.test(message[1]) || /\bcourier\b|快递/i.test(message[1]))) {
-      return body.slice(message.index, packing.index + packing[0].length).trim();
-    }
+  const headings = [...body.matchAll(/^[ \t]*(customer email|客户邮件|packing list|箱单)(?:[ \t]*[（(][^)）\r\n]*[)）])?[ \t]*(?:[:：][ \t]*|(?=\r?$))/gim)];
+  const sections = headings.map((head, index) => ({ label: head[1], start: head.index, end: headings[index + 1]?.index ?? body.length,
+    content: body.slice(head.index + head[0].length, headings[index + 1]?.index ?? body.length) }));
+  const message = sections.find(({ label, content }) => /^(?:customer email|客户邮件)$/i.test(label)
+    && (airRequest.test(content) || /\bcourier\b|快递/i.test(content)));
+  const packing = sections.find(({ label, content }) => /^(?:packing list|箱单)$/i.test(label) && oceanRequest.test(content));
+  if (message && packing) {
+    return body.slice(Math.min(message.start, packing.start), Math.max(message.end, packing.end)).trim();
   }
   const declared = body.match(/\b(?:marked|listed|labell?ed|classified)\s+as\s+((?:ocean(?:\s+FCL)?|sea\s+freight|FCL|LCL)|air(?:\s*freight)?)\b/i);
   if (!declared) return null;

@@ -128,6 +128,29 @@ test("A separates planned ETD from evidenced ATD and keeps filing independent", 
   assert.strictEqual(confirmOrderNode(actual, "departure", atd, "OTHER", now), actual);
 });
 
+test("combined ocean milestones keep individual receipts and preserve a legacy aggregate record", () => {
+  const order = buildOceanDemoOrder(products[0]);
+  const actual = "2027-01-02T10:00:00+08:00";
+  const now = new Date(actual);
+  const node = (value: typeof order, key: string) => value.nodes.find((entry) => entry.key === key)!;
+  assert.throws(() => confirmOrderNode(order, "isf_ams", actual, "ISF-DEMO", now), /具体事项/);
+  assert.throws(() => confirmOrderNode(order, "isf_ams", actual, "ISF-DEMO", now, "pickup"), /具体事项/);
+  const isfOnly = DemoOrderSchema.parse(confirmOrderNode(order, "isf_ams", actual, "ISF-DEMO", now, "isf"));
+  assert.equal(node(isfOnly, "isf_ams").parts?.isf?.evidence_reference, "ISF-DEMO");
+  assert.equal(node(isfOnly, "isf_ams").parts?.ams, undefined);
+  assert.equal(node(isfOnly, "isf_ams").confirmed_at, null);
+  const both = confirmOrderNode(isfOnly, "isf_ams", actual, "AMS-DEMO", now, "ams");
+  assert.deepEqual(Object.keys(node(both, "isf_ams").parts ?? {}).sort(), ["ams", "isf"]);
+
+  const legacy = { ...order, nodes: order.nodes.map((entry) => entry.key === "delivery_empty_return"
+    ? { ...entry, confirmed_at: actual, evidence_reference: "LEGACY-ONLY" } : entry) };
+  const pickupOnly = DemoOrderSchema.parse(confirmOrderNode(legacy, "delivery_empty_return", actual, "PICKUP-DEMO", now, "pickup"));
+  const delivery = node(pickupOnly, "delivery_empty_return");
+  assert.equal(delivery.evidence_reference, "LEGACY-ONLY");
+  assert.equal(delivery.parts?.pickup?.evidence_reference, "PICKUP-DEMO");
+  assert.equal(delivery.parts?.empty_return, undefined);
+});
+
 test("A grounds the NYC airport question and preserves separate mail and packing-list modes", () => {
   const area = analyzeLocally({ body: "Air to NYC from SZX. Please quote 4 cartons of networking equipment." });
   assert.equal(area.transport_mode?.value, "air");
@@ -136,11 +159,16 @@ test("A grounds the NYC airport question and preserves separate mail and packing
   assert.match(draftInquiryReply(area).en, /preferred arrival airport in the New York area/);
   assert.deepEqual(analyzeLocally({ body: "Air to NYC via the requested destination EWR." }).pod?.value, ["EWR"]);
   assert.deepEqual(analyzeLocally({ body: "海运去洛杉矶港" }).pod?.value, ["USLAX"]);
-  const body = "Customer email: Please quote air freight or courier.\nPacking list: Shipping by sea.";
-  const conflict = analyzeLocally({ body });
-  assert.equal(conflict.transport_mode, null);
-  assert.equal(conflict.warnings.find(({ code }) => code === "transport_conflict")?.evidence_text, body);
-  assert.match(draftInquiryReply(conflict).en, /while the packing list mentions sea freight/);
+  for (const body of [
+    "Customer email: Please quote air freight or courier.\nPacking list: Shipping by sea.",
+    "Customer email (S05)\r\nPlease quote air-freight / courier for PO SYNTH-46.\r\nPacking list (S09, same PO)\r\nPO SYNTH-46. Routing: Shanghai to Dubai by sea freight.",
+    "箱单（同一票）：Shipping by sea.\n客户邮件（转发）：We need air freight or courier.",
+  ]) {
+    const conflict = analyzeLocally({ body });
+    assert.equal(conflict.transport_mode, null);
+    assert.equal(conflict.warnings.find(({ code }) => code === "transport_conflict")?.evidence_text, body);
+    assert.match(draftInquiryReply(conflict).en, /while the packing list mentions sea freight/);
+  }
 });
 
 test("Census validates B's latest release, preserves the empty-data contract, and checks share and year-over-year values", () => {
@@ -148,6 +176,7 @@ test("Census validates B's latest release, preserves the empty-data contract, an
   assert.equal(census851762.months.length, 24);
   assert.equal(census851762.months[0].month, "2024-10");
   assert.equal(census851762.months.at(-1)?.month, "2026-09");
+  assert.ok(census851762.months.every(({ china_yoy_pct, world_yoy_pct }) => china_yoy_pct !== null && world_yoy_pct !== null));
   assert.equal(Census851762Schema.safeParse({ metadata: { ...census851762.metadata, status: "api_key_required", retrieved_at: null }, months: [] }).success, true);
   const testRows = Array.from({ length: 24 }, (_, index) => ({
     month: `${2024 + Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, "0")}`,
