@@ -1,0 +1,76 @@
+.toolbar, .filters, .segment, .pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.toolbar { justify-content: space-between; margin-bottom: 12px; padding: 8px 12px; background: #edf6fabd; border: 1px solid var(--edge); border-radius: 6px; }
+.filters { margin-bottom: 10px; }
+.filters label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.filters input, .filters select { background: #f9fcff; color: var(--ink); border: 1px solid #a9c1d2; border-radius: 4px; padding: 6px 9px; min-height: 36px; max-width: 100%; }
+.filters input { width: min(100%, 238px); min-width: 0; }
+.segment { display: inline-flex; width: fit-content; gap: 2px; padding: 2px; background: #e6f1f8; border: 1px solid var(--line); border-radius: 5px; }
+.segment button { display: inline-flex; gap: 5px; align-items: center; min-height: 32px; padding: 4px 9px; border-radius: 3px; font-size: 13px; }
+.segment button[aria-pressed="true"] { background: var(--navy); color: white; }
+.rateLayout { display: grid; align-items: start; grid-template-columns: minmax(0, 2.36fr) minmax(255px, .9fr); gap: 14px; }
+.register { min-width: 0; }
+.routeTable { width: 100%; font-size: 13px; }
+.routeTable th, .routeTable td { padding: 9px 8px; }
+.routeTable th { white-space: nowrap; }
+.expired { display: block; width: fit-content; margin-top: 4px; padding: 1px 5px; color: #784415; background: #fff0d7; border-radius: 3px; font-size: 12px; }
+.comparison, .detail { padding: 14px; }
+.comparison h2, .detail h2 { font-size: 17px; margin-bottom: 10px; }
+.barGroup { margin-top: 14px; }
+.scale, .barRow { font-variant-numeric: tabular-nums; }
+.scale { display: flex; align-items: center; justify-content: space-between; padding-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.barRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(28px, .8fr) auto; gap: 8px; align-items: center; margin-top: 7px; font-size: 12px; overflow-wrap: anywhere; }
+.barRow small { display: block; color: var(--muted); }
+.track { height: 7px; border-left: 1px solid #7597af; background: #ccdeeb; }
+.track i { display: block; height: 100%; background: #367cb2; }
+.form fieldset { padding: 9px 12px 13px; min-width: 0; border: 1px solid var(--line); border-radius: 5px; }
+.form legend { padding-inline: 5px; font-weight: 700; color: var(--navy); }
+.form fieldset > label, .form fieldset > p { margin-top: 9px; }
+.form input[readonly] { background: #edf4f9; }
+.gallery { min-width: 0; }
+.stage { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; overflow: clip; isolation: isolate; overflow-anchor: none; }
+.tile, .detail { min-width: 0; border: 1px solid var(--edge); border-radius: 7px; background: var(--glass); overflow-wrap: anywhere; }
+.tile { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; padding: 14px; }
+.tile h2 button { display: flex; align-items: center; text-align: left; gap: 7px; font-size: 16px; font-weight: 670; }
+.tile svg { flex: none; color: var(--accent); }
+.tile > p { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.tile > details { width: 100%; }
+.stage[data-layout="ring"] { display: block; touch-action: pan-y; cursor: grab; user-select: none; }
+.stage[data-layout="ring"]:active { cursor: grabbing; }
+.stage[data-layout="ring"] .tile { position: absolute; top: 0; left: 0; justify-content: center; padding: 18px; background: linear-gradient(145deg, #f8fcff, #cbdfed); box-shadow: 0 5px 14px -9px #2347619c; overflow: hidden; }
+.stage[data-layout="ring"] .tile::before { content: ""; position: absolute; inset: 0; background: #8daec8; opacity: var(--shade); pointer-events: none; }
+.stage[data-layout="ring"] .tile > * { position: relative; opacity: var(--face); }
+.stage[data-layout="ring"] .tile > p, .stage[data-layout="ring"] h2 button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.stage[data-layout="ring"] h2 svg { display: none; }
+.stage[data-layout="ring"] h2 button { font-size: 18px; }
+.stage[data-layout="ring"] .tile > span:last-child { color: var(--accent); font-size: 13px; }
+.pager { justify-content: center; padding-block: 9px; font-variant-numeric: tabular-nums; }
+.pager button { display: grid; place-items: center; width: 40px; height: 40px; background: var(--surface); border: 1px solid var(--line); border-radius: 50%; }
+.pager svg { width: 17px; }
+.census { margin-top: 16px; }
+.plots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.plots figure { padding: 10px; border: 1px solid var(--line); background: var(--surface); border-radius: 5px; }
+.plots figcaption { font-weight: 650; }
+.census summary { cursor: pointer; color: var(--navy); }
+.census table { width: 100%; min-width: 610px; font-variant-numeric: tabular-nums; }
+@media (max-width: 1050px) {
+  .rateLayout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 650px) {
+  .toolbar { padding: 8px; }
+  .filters input { flex: 1 1 150px; }
+  .filters input, .filters select, .segment button, .form input, .form select, .form textarea, .form button,
+  :global(.dialog):has(.form) button { min-height: 40px; }
+  .form fieldset > div, .plots, .stage { grid-template-columns: minmax(0, 1fr); }
+  .register { background: transparent; border: 0; box-shadow: none; }
+  .routeTable, .routeTable tbody { display: block; background: transparent; min-width: 0; }
+  .routeTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .routeTable tbody tr { display: block; margin-bottom: 9px; border: 1px solid #afc8d8; border-radius: 6px; background: var(--surface); overflow: hidden; }
+  .routeTable tbody td { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: baseline; gap: 2px 7px; border-bottom: 1px solid #dce7ef; padding: 6px 10px; overflow-wrap: anywhere; white-space: normal; }
+  .routeTable td::before { content: attr(data-label); grid-column: 1; grid-row: 1 / span 3; font-size: 12px; color: var(--muted); }
+  .routeTable td > * { grid-column: 2; margin-top: 0; }
+  .routeTable td:first-child { background: #e4f1fa; }
+  .routeTable td:empty { display: none; }
+  .routeTable time { white-space: nowrap; }
+  .routeTable td:last-child { border-bottom: 0; }
+  .form legend { margin-bottom: 2px; }
+}
