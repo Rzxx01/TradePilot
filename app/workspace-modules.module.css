@@ -9,7 +9,7 @@
 
 .notice {
   margin: 0 0 12px;
-  color: var(--teal-deep);
+  color: var(--navy);
   font-size: 13px;
 }
 
@@ -31,7 +31,7 @@
 
 .routeCode svg {
   flex: none;
-  color: var(--teal);
+  color: var(--accent);
 }
 
 .secondary {
@@ -79,7 +79,7 @@
 }
 
 .knowledgeHeader > svg {
-  color: var(--teal);
+  color: var(--accent);
 }
 
 .knowledgeHeader h2 {
@@ -107,7 +107,7 @@
 }
 
 .cardDetails summary {
-  color: var(--teal-deep);
+  color: var(--accent);
   cursor: pointer;
   font-size: 13px;
   font-weight: 650;
@@ -175,7 +175,7 @@
 
 .workspaceColumns :global(.panel-heading) h2 svg {
   flex: none;
-  color: var(--teal);
+  color: var(--accent);
 }
 
 .scenarioBody,
@@ -196,7 +196,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--canvas);
+  background: var(--surface);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.65;
@@ -242,7 +242,7 @@
   flex: none;
   border: 1px solid var(--line);
   border-radius: 6px;
-  color: var(--teal-deep);
+  color: var(--navy);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   background: var(--canvas);
@@ -252,7 +252,7 @@
 .statusBody svg {
   margin-top: 2px;
   flex: none;
-  color: var(--teal);
+  color: var(--accent);
 }
 
 .scoringList dt {
@@ -264,7 +264,7 @@
 }
 
 .scoringList dt small {
-  color: var(--teal-deep);
+  color: var(--accent);
   font-size: 12px;
 }
 
@@ -302,7 +302,7 @@
   height: 22px;
   flex: none;
   background: var(--surface);
-  color: var(--teal-deep);
+  color: var(--navy);
   border-radius: 50%;
 }
 
@@ -310,12 +310,12 @@
   width: 9px;
   height: 9px;
   background: var(--surface);
-  border: 2px solid var(--teal);
+  border: 2px solid var(--accent);
   border-radius: 50%;
 }
 
 .milestoneMarker[data-confirmed="true"] {
-  background: var(--mint);
+  background: var(--selected);
 }
 
 .milestones li:not(:last-child)::after {
@@ -345,7 +345,7 @@
   }
 }
 .reviewTags, .trendLegend, .trendDates { display: flex; flex-wrap: wrap; gap: 8px; }
-.recalledReviews { display: grid; gap: 7px; margin-block: 6px; padding: 10px; border-left: 3px solid var(--teal); background: #eaf6ef; overflow-wrap: anywhere; }
+.recalledReviews { display: grid; gap: 7px; margin-block: 6px; padding: 10px; border-left: 3px solid var(--accent); background: var(--surface); overflow-wrap: anywhere; }
 .recalledReviews h3 { margin-block: 4px; }
 .recalledReviews p { color: var(--muted); }
 .recalledReviews blockquote, .cardDetails blockquote { margin: 6px 0; overflow-wrap: anywhere; }

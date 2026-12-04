@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppHeader } from "@/components/app-header";
+import { MainContent } from "@/components/ui";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="zh-CN">
       <body>
         <AppHeader />
-        <main className="workspace" id="main-content">{children}</main>
+        <MainContent>{children}</MainContent>
       </body>
     </html>
   );

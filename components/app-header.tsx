@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Anchor, Archive, BookOpen, FlaskConical, Inbox, Radio, RotateCcw, Route } from "lucide-react";
+import { Archive, BookOpen, FlaskConical, Inbox, Radio, RotateCcw, Route } from "lucide-react";
 import { Badge, Button, Dialog } from "@/components/ui";
 import { resetDemoState, useLocalAssets } from "@/lib/local-store";
 import { modeEvent, type RunMode } from "@/lib/run-mode";
@@ -50,12 +51,13 @@ export function AppHeader() {
       <a href="#main-content" className="skip-link">跳转到工作区</a>
       <div className="header-inner">
         <Link className="brand" href="/desk">
-          <span className="brand-mark"><Anchor size={20} strokeWidth={2.2} /></span>
-          <span>TradePilot <span className="brand-cn">贸航</span></span>
+          <Image className="brand-mark" src="/assets/tradepilot.png" alt="" width={34} height={34} unoptimized />
+          <b>TradePilot</b><span className="brand-cn">贸航</span>
         </Link>
         <nav className="main-nav" aria-label="主导航">
           {links.map(({ path: href, label, shortLabel, icon: Icon }) => (
-            <Link key={href} href={href} aria-label={label} aria-current={path === href ? "page" : undefined}>
+            <Link key={href} href={href} aria-label={label}
+              aria-current={path === href ? "page" : path.startsWith(href + "/") ? "location" : undefined}>
               <Icon size={16} aria-hidden="true" /><span className="nav-label">{label}</span>
               <span className="nav-short-label" aria-hidden="true">{shortLabel}</span>
             </Link>
@@ -63,7 +65,7 @@ export function AppHeader() {
         </nav>
         <div className="header-controls">
           <Badge className="mode-badge" tone={live ? "accent" : "warning"}><Radio size={13} />{live ? "Live Mode" : "Demo Mode"}</Badge>
-          <button className="asset-trigger" type="button" onClick={() => { setError(""); setOpen(true); }}>
+          <button className="asset-trigger" type="button" aria-haspopup="dialog" title="本地资产" onClick={() => { setError(""); setOpen(true); }}>
             <Archive size={15} /><span>本地资产</span><strong>{total}</strong>
           </button>
         </div>
