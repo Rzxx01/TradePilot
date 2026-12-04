@@ -12,22 +12,24 @@
 .heroCopy p { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 650; }
 .heroCopy p::before { content: ""; width: 30px; height: 3px; background: #a3d9fc; }
 .heroCopy h1 { margin-block: 14px 20px; font-size: 78px; line-height: 1.15; }
-.heroCopy h1 span { display: block; margin-top: 6px; font-weight: 400; font-size: 38px; }
+.heroCopy .mask { display: block; overflow: hidden; }
+.heroCopy .mask b { display: block; font-weight: inherit; }
+.heroCopy .mask[lang] { margin-top: 6px; font-weight: 400; font-size: 38px; }
 .heroCopy div { display: flex; align-items: center; gap: 12px; font-weight: 550; }
 .heroCopy i { display: inline-block; width: 42px; height: 1px; background: #e4eff7; }
 .flight { position: absolute; top: 37%; right: 6%; width: 34%; overflow: visible; pointer-events: none; }
 .flight path { fill: none; stroke: #ffffff90; stroke-width: 1.5; }
-.flight .tracer { stroke: white; stroke-width: 2.5; stroke-dasharray: 6 94; animation: trace 6s linear infinite; }
+.flight .tracer { stroke: #a2d8ff; stroke-width: 2; stroke-dasharray: 5 96; animation: trace 7s linear infinite; }
 @keyframes trace { to { stroke-dashoffset: -100; } }
 .hero[data-paused] .tracer { animation-play-state: paused; }
-.flight circle { fill: #bd402f; stroke: white; }
+.flight circle { fill: #3788e9; stroke: white; }
 .flight text { fill: white; font: 600 14px ui-monospace, monospace; paint-order: stroke; stroke: #183750; stroke-width: 2px; }
 .controls, .controls button, .quickbar a, .scrollCue, .sectionHead, .laneHead, .map figcaption, .map button { display: flex; align-items: center; }
 .controls { justify-self: end; margin-bottom: 12px; gap: 4px; }
 .controls button { justify-content: center; min-height: 38px; min-width: 38px; padding-inline: 12px; background: #102d47ba; border: 1px solid #ffffff68; color: white; }
 .controls button[aria-pressed="true"] { box-shadow: inset 0 -3px #a3d9fc; background: #102d47f0; }
 .quickbar, .features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.quickbar { border: 1px solid #deefff88; border-radius: 8px; overflow: hidden; background: #122f4582; backdrop-filter: blur(5px); }
+.quickbar { border: 1px solid #def3ff7a; border-radius: 12px; overflow: hidden; background: rgba(12,35,48,.12); backdrop-filter: blur(4px) saturate(110%); box-shadow: inset 0 1px 0 #ffffff3d, 0 6px 22px #061a2826; }
 .quickbar a { gap: 12px; min-height: 82px; padding: 13px 20px; }
 .quickbar a + a { border-left: 1px solid #ffffff45; }
 .quickbar a:hover, .quickbar a:focus-visible { background: #e6f4ff26; }
@@ -50,6 +52,9 @@
 .globe:active { cursor: grabbing; }
 .globe :global(.globe-port) { display: block; width: 8px; height: 8px; background: #56b6ff; border: 1px solid white; pointer-events: none; }
 .globe :global(.globe-port[data-air="true"]) { border-radius: 50%; background: #37c5b8; }
+.globe :global(.globe-port) { box-shadow: 0 0 5px #59c9ff; }
+.globe :global(.globe-port.selected) { background: white; z-index: 2; }
+.globe, .globe :global(.scene-container), .globe canvas { touch-action: pan-y !important; }
 .globe :global(.globe-port) b { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); padding: 1px 4px; border-radius: 2px; color: white; background: #0b2947e8; font-size: 10px; }
 .map figcaption { min-height: 42px; gap: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .map figcaption span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: #3185b8; }
@@ -82,13 +87,15 @@
 .features a:hover strong { text-decoration: underline; }
 
 .opening { position: fixed; inset: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; overflow: hidden; color: white; background: #173b51 url("/assets/painted-hull.jpg") center / cover; }
-.opening::backdrop { background: #102f49; }
+.opening::backdrop { background: transparent; }
+.opening { isolation: isolate; }
+.atmosphere { position: absolute; inset: 0; background: #506e85; mix-blend-mode: color; opacity: .53; pointer-events: none; }
 :global(html):has(.opening[open]) { overflow: hidden; }
 .opening video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
 .opening .playing { opacity: 1; }
 .opening::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(0deg,#091e31bf,transparent 67%); }
 .plane { position: absolute; right: 5%; top: 23%; width: 29%; animation: approach 2s ease-out both; }
-@keyframes approach { from { opacity: 0; transform: translate(24%,-12%) scale(.7); } }
+@keyframes approach { from { opacity: .61; transform: scale(.2); } to { opacity: .94; transform: scale(1); } }
 .opening button { position: absolute; right: 5%; top: 5%; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 14px; min-height: 42px; border: 1px solid #d0e1ea; border-radius: 4px; background: #102f49bd; }
 .openTitle, .openFoot { position: absolute; left: 5%; z-index: 1; }
 .openTitle { bottom: 20%; }
@@ -96,8 +103,38 @@
 .openTitle strong { font-size: 95px; }
 .openTitle span { font-size: 36px; }
 .openFoot { bottom: 7%; right: 5%; padding-bottom: 10px; border-bottom: 1px solid #ffffff77; }
-.openFoot::after { content: ""; position: absolute; bottom: -1px; left: 0; height: 2px; width: 100%; background: white; transform-origin: left; animation: progress 3.4s linear both; }
-@keyframes progress { from { transform: scaleX(0); } }
+.openFoot { display: flex; justify-content: space-between; }
+.openFoot span { font: 500 17px ui-monospace, monospace; }
+.openFoot i { position: absolute; bottom: -1px; left: 0; height: 2px; width: 100%; background: #cceaff; transform-origin: left; }
+.sectionHead p, .inventory p { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; font: 12px ui-monospace, Consolas, monospace; }
+.sectionHead p::before, .inventory p::before { content: ""; width: 20px; height: 2px; background: #3788e9; }
+.inventory dd { font-variant-numeric: tabular-nums; }
+.homeFooter { display: flex; justify-content: space-between; padding: 22px 5%; background: #102f49; color: white; font-size: 12px; }
+@media (min-width: 701px) {
+  .features { display: flex; gap: 4px; }
+  .features a { flex: 1; min-width: 0; height: 275px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .opening { transition: transform .72s cubic-bezier(.76,0,.24,1); }
+  .opening[data-leaving] { transform: translateY(-101%); }
+  .sceneImage { translate: 0 var(--scene-offset, 0px); }
+  .sceneImage[data-active="true"] { animation: camera 12s cubic-bezier(.18,.76,.21,1) both; }
+  @keyframes camera { from { transform: scale(1.08); } to { transform: scale(1); } }
+  .hero[data-paused] .sceneImage { animation-play-state: paused; }
+  .mask b { animation: title-reveal .78s cubic-bezier(.18,.76,.21,1) both; }
+  .mask[lang] b { animation-delay: 95ms; }
+  @keyframes title-reveal { from { transform: translateY(106%); opacity: .2; } to { transform: translateY(0); opacity: 1; } }
+  .quickbar a > svg:last-child { transition: transform .2s; }
+  .quickbar a:is(:hover,:focus-visible) > svg:last-child { transform: translate(3px,-3px); }
+}
+@media (hover: hover) and (min-width: 701px) and (prefers-reduced-motion: no-preference) {
+  .features a { transition: flex .55s cubic-bezier(.18,.76,.21,1); }
+  .features img { transition: transform .75s ease-out; }
+  .features a > div { transition: transform .36s; }
+  .features a:is(:hover,:focus-visible) { flex: 1.35; }
+  .features a:is(:hover,:focus-visible) img { transform: scale(1.05); }
+  .features a:is(:hover,:focus-visible) > div { transform: translateY(-7px); }
+}
 @media (max-aspect-ratio: 1/1) { .opening { background-image: url("/assets/painted-bow.jpg"); } .plane { width: 40%; right: 2%; } }
 @media (max-width: 880px) {
   .network { grid-template-columns: minmax(0, 1fr); gap: 20px; }
@@ -114,7 +151,7 @@
   .heroCopy { align-self: start; padding-top: 44px; }
   .heroCopy p { font-size: 14px; }
   .heroCopy h1 { font-size: 46px; margin-block: 10px 12px; }
-  .heroCopy h1 span { font-size: 23px; }
+  .heroCopy .mask[lang] { font-size: 23px; }
   .heroCopy div { font-size: 12px; gap: 8px; }
   .flight { top: auto; bottom: 212px; width: 45%; }
   .quickbar a { min-height: 59px; padding: 8px; gap: 6px; }
@@ -140,5 +177,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .sceneImage { transition: none; }
-  .flight .tracer, .plane, .openFoot::after { animation: none; }
+  .flight .tracer, .plane { animation: none; }
 }

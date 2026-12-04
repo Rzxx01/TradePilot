@@ -37,6 +37,10 @@
 .map figcaption span { margin-inline-start: auto; color: var(--muted); }
 .map > svg { display: block; width: 100%; height: auto; }
 .map > svg path { fill: none; stroke: #145bac; stroke-width: 2.3; stroke-dasharray: 6 4; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes draw-route { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+  .map > svg path { animation: draw-route .65s cubic-bezier(.18,.76,.21,1); }
+}
 .map circle { fill: #125aab; stroke: white; stroke-width: 2; }
 .map text { fill: var(--navy); font: 650 15px ui-monospace, Consolas, monospace; paint-order: stroke; stroke: #e7f1f7; stroke-width: 3px; }
 .map p { padding: 4px 8px; background: var(--surface); font-size: 12px; color: var(--muted); }

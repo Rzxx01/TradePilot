@@ -17,23 +17,39 @@ function Opening({ finish }: { finish: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const leaving = progress === 100;
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
     video.current?.play().catch(() => {});
-    const timer = window.setTimeout(finish, 3400);
-    return () => { clearTimeout(timer); element.close(); };
-  }, [finish]);
-  return <dialog ref={dialog} className={styles.opening} aria-label="同一片海平面" onCancel={finish}>
+    const start = performance.now();
+    let frame = requestAnimationFrame(tick);
+    function tick(now: number) {
+      const next = Math.min(100, Math.floor((now - start) / 20));
+      setProgress(value => Math.max(value, next));
+      if (next < 100) frame = requestAnimationFrame(tick);
+    }
+    return () => { cancelAnimationFrame(frame); element.close(); };
+  }, []);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(finish, 730);
+    return () => clearTimeout(timer);
+  }, [finish, leaving]);
+  return <dialog ref={dialog} className={styles.opening} aria-label="同一片海平面" data-leaving={leaving || undefined}
+    onCancel={e => { e.preventDefault(); setProgress(100); }}>
     <video ref={video} muted playsInline loop preload="none" aria-hidden="true" className={playing ? styles.playing : undefined}
       onPlaying={() => setPlaying(true)} onError={() => setPlaying(false)}>
       <source media="(max-aspect-ratio: 1/1)" src="/assets/painted-bow-swell.mp4" type="video/mp4" />
       <source src="/assets/painted-hull-swell.mp4" type="video/mp4" />
     </video>
+    <div className={styles.atmosphere} />
     <img className={styles.plane} src="/assets/arrival.png" alt="" />
-    <button autoFocus onClick={finish}>跳过开屏 <ArrowRight size={16} /></button>
+    <button autoFocus onClick={() => setProgress(100)}>跳过开屏 <ArrowRight size={16} /></button>
     <div className={styles.openTitle}><p>同一片海平面</p><strong>贸航</strong><span lang="en">TradePilot</span></div>
-    <div className={styles.openFoot}>美线海空运工作台</div>
+    <div className={styles.openFoot}>美线海空运工作台<span aria-hidden="true">{String(progress).padStart(3, "0")}%</span>
+      <i aria-hidden="true" style={{ transform: `scaleX(${progress / 100})` }} /></div>
   </dialog>;
 }
 
@@ -45,6 +61,16 @@ export function Hero() {
   const [reduced, setReduced] = useState(true);
   const [visible, setVisible] = useState(true);
   const scene = scenes[frame];
+  useEffect(() => {
+    const element = hero.current!;
+    if (paused || reduced || !visible) { element.style.removeProperty("--scene-offset"); return; }
+    let frame = 0;
+    const paint = () => { frame = 0; element.style.setProperty("--scene-offset", Math.min(window.scrollY * .13, 70) + "px"); };
+    const scroll = () => { if (!frame) frame = requestAnimationFrame(paint); };
+    paint();
+    window.addEventListener("scroll", scroll, { passive: true });
+    return () => { window.removeEventListener("scroll", scroll); cancelAnimationFrame(frame); };
+  }, [paused, reduced, visible]);
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const preference = () => { setReduced(media.matches); if (media.matches) setOpening(false); };
@@ -83,8 +109,9 @@ export function Hero() {
         src={`/assets/${s.photo}`} fetchPriority={i === 0 ? "high" : "low"} />)}
       <div className={styles.scrim} />
       <div className={styles.heroCopy}>
-        <p>TradePilot 贸航</p>
-        <h1 id="scene-title">{scene.mode}工作台<span lang="en">{scene.name}</span></h1>
+        <p>TRADEPILOT　/　美线业务</p>
+        <h1 id="scene-title" key={scene.mode + opening}><span className={styles.mask}><b>{scene.mode}工作台</b></span>
+          <span className={styles.mask} lang="en"><b>{scene.name}</b></span></h1>
         <div>{scene.from} · {scene.pol}<i aria-hidden="true" />洛杉矶 · {scene.pod}</div>
       </div>
       <svg className={styles.flight} viewBox="0 0 560 185" aria-hidden="true">

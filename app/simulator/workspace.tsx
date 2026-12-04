@@ -90,7 +90,7 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
         const current = id === stage;
         const complete = !current && !!session?.visitedStages.some(visited => visited === id);
         return <li key={id} data-complete={complete} aria-current={current ? "step" : undefined}>
-          <span className={styles.stepNumber}>{String(index + 1).padStart(2, "0")}</span>
+          <span className={styles.stepNumber}>{String(index + 1).padStart(2, "0")} / {String(stages.length).padStart(2, "0")}</span>
           <strong>{title}</strong>
           <span className={styles.stepStatus}>{current ? "当前阶段" : complete ? "已完成" : "待进入"}</span>
         </li>;

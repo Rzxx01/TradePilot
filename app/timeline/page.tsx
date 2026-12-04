@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { WorkspaceFooter, WorkspaceHeading } from "@/components/workspace-heading";
 import { OrderTimeline } from "./order-timeline";
 import { arrivalDate } from "@/lib/desk-business";
 import { confirmOrderNode, sceneTags } from "@/lib/fulfillment";
@@ -41,11 +42,9 @@ export default async function TimelinePage({ searchParams }: { searchParams: Pro
   const { order } = await searchParams;
   return (
     <>
-      <header className="page-heading">
-        <h1>履约时间线</h1>
-        <p>查看已确认订单的运输节点与到港复盘</p>
-      </header>
+      <WorkspaceHeading english="Milestones" title="履约时间线"><p>查看已确认订单的运输节点与到港复盘</p></WorkspaceHeading>
       <OrderTimeline initialOrder={typeof order === "string" ? order : undefined} demoOrder={{ ...demoOrder, review_tags: tags }} demoReview={demoReview} />
+      <WorkspaceFooter />
     </>
   );
 }

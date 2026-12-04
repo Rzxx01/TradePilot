@@ -31,12 +31,13 @@ type HubWorkspaceProps = {
   cards: KnowledgeCard[];
   anchors: ZhihuAnchor[];
   initialCard?: string;
+  initialCards?: boolean;
   prefill?: RoutePrefill;
 };
 
-export function HubWorkspace({ products, cards, anchors, initialCard, prefill }: HubWorkspaceProps) {
+export function HubWorkspace({ products, cards, anchors, initialCard, initialCards, prefill }: HubWorkspaceProps) {
   const { externalRoutes, knowledgeCards } = useLocalAssets();
-  const [tab, setTab] = useState(initialCard ? "cards" : "routes");
+  const [tab, setTab] = useState(initialCard || initialCards ? "cards" : "routes");
   const [cardId, setCardId] = useState(initialCard);
   const [draft, setDraft] = useState<string | null>(null);
   const knowledge = useRef<HTMLElement>(null);
@@ -56,6 +57,16 @@ export function HubWorkspace({ products, cards, anchors, initialCard, prefill }:
     && [route.pol, route.pod, route.carrier_service, route.supplier_code, route.unit_type, tierNames[route.resource_tier]]
       .join(" ").toLowerCase().includes(keyword));
   const activeExternalIds = new Set(getActiveExternalRoutes(externalRoutes).map((route) => route.id));
+  function scrollToExperience() {
+    knowledge.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+  const linkedCard = initialCard && card?.id === initialCard;
+  useEffect(() => {
+    if (linkedCard) {
+      const frame = requestAnimationFrame(scrollToExperience);
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [linkedCard]);
 
   function deleteRoute() {
     if (!pendingRemoval) return;
@@ -68,9 +79,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard, prefill }:
     setPendingRemoval(null);
   }
 
-  return (
-    <>
-      <div className={hub.toolbar}>
+  const toolbar = <>
         <Tabs
           value={tab}
           onChange={setTab}
@@ -83,7 +92,10 @@ export function HubWorkspace({ products, cards, anchors, initialCard, prefill }:
         <Button onClick={() => setShowForm(true)}>
           <Plus size={16} aria-hidden="true" /> 录入外部航线
         </Button>
-      </div>
+  </>;
+  return (
+    <>
+      {tab === "routes" && <div className={hub.toolbar}>{toolbar}</div>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
       {prefill && !showForm && <Link className="inline-action" href="/desk">返回工作台重查航线 <ArrowRight size={14} aria-hidden="true" /></Link>}
 
@@ -168,12 +180,12 @@ export function HubWorkspace({ products, cards, anchors, initialCard, prefill }:
           </div>
         </section>
       ) : (
-        <div className={styles.workspaceColumns}>
-          <KnowledgeGallery cards={allCards} initialCard={initialCard} onExperience={id => {
+        <div className={hub.library}>
+          <KnowledgeGallery toolbar={toolbar} cards={allCards} initialCard={initialCard} onExperience={id => {
             setCardId(id);
-            knowledge.current?.scrollIntoView({ block: "nearest" });
+            requestAnimationFrame(scrollToExperience);
           }} />
-          <section className="panel" ref={knowledge}>
+          <section className="panel" aria-label="前辈怎么说" ref={knowledge}>
             <div className="panel-heading"><h2><BookOpen size={17} aria-hidden="true" /> 前辈怎么说</h2></div>
             <div className="section-body">
               {activeAnchor ? <ZhihuResults key={activeAnchor.id} anchor={activeAnchor} canAdopt={draft !== null}

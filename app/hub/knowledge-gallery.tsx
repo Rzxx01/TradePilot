@@ -1,8 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Layers, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Layers, RotateCcw } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import type { KnowledgeCard } from "@/shared/schema";
 import { animateLayout, readGallery, ringPose } from "./gallery-motion";
@@ -12,8 +12,8 @@ import css from "./hub.module.css";
 const wrap = (n: number, length: number) => length ? (n % length + length) % length : 0;
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function KnowledgeGallery({ cards, initialCard, onExperience }: {
-  cards: KnowledgeCard[]; initialCard?: string; onExperience: (id: string) => void;
+export function KnowledgeGallery({ toolbar, cards, initialCard, onExperience }: {
+  toolbar: ReactNode; cards: KnowledgeCard[]; initialCard?: string; onExperience: (id: string) => void;
 }) {
   const [ring, setRing] = useState(false);
   const [search, setSearch] = useState("");
@@ -60,11 +60,6 @@ export function KnowledgeGallery({ cards, initialCard, onExperience }: {
     if (linkedIndex < 0 || linked.current) return;
     linked.current = true;
     setPosition(linkedIndex);
-    const raf = requestAnimationFrame(() => {
-      const el = stage.current;
-      (el?.dataset.layout === "ring" ? detail.current : el?.children[linkedIndex])?.scrollIntoView({ block: "nearest" });
-    });
-    return () => cancelAnimationFrame(raf);
   }, [linkedIndex]);
 
   function switchLayout(next: boolean) {
@@ -145,16 +140,20 @@ export function KnowledgeGallery({ cards, initialCard, onExperience }: {
     if (ring && open !== id) requestAnimationFrame(() => detail.current?.scrollIntoView({ block: "nearest" }));
   }
 
-  return <section className={css.gallery} aria-label="知识卡">
-    <div className={css.filters}>
-      <div role="group" aria-label="知识卡陈列方式" className={css.segment}>
-        <button aria-pressed={!ring} onClick={() => switchLayout(false)}><Layers size={15} />平铺</button>
-        <button aria-pressed={ring} onClick={() => switchLayout(true)}><RotateCcw size={15} />环形</button>
+  return <>
+    <div className={css.toolbar}>
+      {toolbar}
+      <div className={css.galleryTools}>
+        <div role="group" aria-label="知识卡陈列方式" className={css.segment}>
+          <button aria-pressed={!ring} onClick={() => switchLayout(false)}><Layers size={15} />平铺</button>
+          <button aria-pressed={ring} onClick={() => switchLayout(true)}><RotateCcw size={15} />环形</button>
+        </div>
+        <input type="search" aria-label="搜索知识卡" placeholder="搜索知识卡" value={search} onChange={e => {
+          stopLayout(); cancelAnimationFrame(frame.current); setSearch(e.target.value); setPosition(0); setOpen(undefined);
+        }} />
       </div>
-      <input type="search" aria-label="搜索知识卡" placeholder="搜索知识卡" value={search} onChange={e => {
-        stopLayout(); cancelAnimationFrame(frame.current); setSearch(e.target.value); setPosition(0); setOpen(undefined);
-      }} />
     </div>
+    <section className={css.gallery} aria-label="知识卡">
     <div ref={stage} className={css.stage} data-layout={ring && count ? "ring" : "grid"}
       tabIndex={ring && count ? 0 : undefined} aria-label={ring ? "环形知识卡" : undefined}
       onKeyDown={e => {
@@ -173,18 +172,19 @@ export function KnowledgeGallery({ cards, initialCard, onExperience }: {
       {shown.map((card, i) => <article key={card.id} data-card={card.id} data-front={ring && i === front || undefined}
         className={css.tile} style={ring ? ringPose(i, position, count, width) : undefined} aria-hidden={ring && i !== front || undefined}
         onClick={ring ? () => select(i) : undefined}>
-        <h2><button type="button" tabIndex={ring && i !== front ? -1 : 0} onClick={ring ? undefined : () => select(i)}><BookOpen size={16} />{card.title}</button></h2>
+        <small className={css.topic}>{card.tags[0]}</small>
+        <h2><button type="button" aria-expanded={open === card.id} tabIndex={ring && i !== front ? -1 : 0} onClick={ring ? undefined : () => select(i)}>{card.title}</button></h2>
         {card.source_type === "user_review" && <Badge tone="accent">来自你的复盘经验</Badge>}
         <p>{card.summary}</p>
-        {ring ? <span>业务要点</span> : body(card)}
+        {!ring && open === card.id && body(card)}
       </article>)}
     </div>
     {!count && <p className="muted">没有匹配的知识卡。</p>}
     {ring && count > 0 && <div className={css.pager}>
       <button aria-label="上一张知识卡" disabled={count < 2} onClick={() => settle(Math.round(position) - 1)}><ChevronLeft /></button>
-      <output>{front + 1} / {count}</output>
+      <output>{String(front + 1).padStart(2, "0")} / {String(count).padStart(2, "0")}</output>
       <button aria-label="下一张知识卡" disabled={count < 2} onClick={() => settle(Math.round(position) + 1)}><ChevronRight /></button>
     </div>}
     {ring && current && open === current.id && <div ref={detail} className={css.detail}><h2>{current.title}</h2>{body(current)}</div>}
-  </section>;
+  </section></>;
 }
