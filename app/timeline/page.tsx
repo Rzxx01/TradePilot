@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import { OrderTimeline } from "./order-timeline";
 import { arrivalDate } from "@/lib/desk-business";
 import { confirmOrderNode, sceneTags } from "@/lib/fulfillment";
 import { buildOceanDemoOrder } from "@/lib/rules/ocean-milestones";
 import { scenario } from "@/lib/state-machine";
 import type { KnowledgeCard } from "@/shared/schema";
+
+export const metadata: Metadata = {
+  title: "履约时间线",
+  icons: { icon: "/assets/tradepilot.png" },
+};
 
 const demoId = "A2-DEMO-06";
 const sailing = scenario.server_only;
