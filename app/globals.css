@@ -55,6 +55,15 @@ h1, h2, h3 { font-weight: 680; line-height: 1.35; }
 .main-nav a[aria-current] { color: var(--navy); border-color: #045cf8; }
 .nav-short-label { display: none; }
 .topbar :focus-visible { outline-offset: -2px; }
+.topbar[data-home] {
+  position: fixed; inset: 0 0 auto; z-index: 5;
+  color: white; background: transparent; backdrop-filter: none;
+  border-color: #ffffff45; box-shadow: none;
+}
+.topbar[data-home][data-scrolled] { background: #0b2947eb; backdrop-filter: blur(18px); }
+.topbar[data-home] :is(.brand, .main-nav a) { color: white; }
+.topbar[data-home] .main-nav a:hover { border-color: #c0dffc; }
+.topbar[data-home] .skip-link { color: var(--navy); }
 .header-controls { display: flex; align-items: center; gap: 9px; margin-left: auto; white-space: nowrap; }
 .asset-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 9px; background: #f7fbffb3; border: 1px solid var(--line); border-radius: 5px; color: var(--navy); font-size: 12px; }
 .asset-trigger:hover { background: var(--surface); }
@@ -99,6 +108,7 @@ h1, h2, h3 { font-weight: 680; line-height: 1.35; }
 .tabs button[aria-selected="true"] { background: var(--selected); color: var(--navy); }
 .dialog { position: fixed; inset: 0; margin: auto; width: min(540px, calc(100% - 28px)); max-height: calc(100dvh - 32px); overflow: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 18px 60px #0b294735; }
 .dialog::backdrop { background: #102f4966; }
+.dialog { inset-inline: 50% auto; margin-inline: 0; translate: -50% 0; }
 .dialog-body { padding: 16px; }
 .table-wrap { overflow-x: auto; border-radius: inherit; }
 .data-table { border-collapse: collapse; text-align: left; background: var(--surface); }

@@ -18,6 +18,8 @@ const links = [
 
 export function AppHeader() {
   const path = usePathname();
+  const home = path === "/";
+  const [scrolled, setScrolled] = useState(false);
   const { externalRoutes, knowledgeCards, orders } = useLocalAssets();
   const [configured, setConfigured] = useState({ llm: false, zhihu: false });
   const [observed, setObserved] = useState<Partial<Record<"llm" | "zhihu", RunMode>>>({});
@@ -26,6 +28,14 @@ export function AppHeader() {
   const live = (observed.llm ? observed.llm === "live" : configured.llm)
     && (observed.zhihu ? observed.zhihu === "live" : configured.zhihu);
   const total = externalRoutes.length + knowledgeCards.length + orders.length;
+
+  useEffect(() => {
+    if (!home) return;
+    const update = () => setScrolled(window.scrollY > 24);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [home]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,10 +57,10 @@ export function AppHeader() {
   }, []);
 
   return (
-    <header className="topbar">
+    <header className="topbar" data-home={home || undefined} data-scrolled={home && scrolled || undefined}>
       <a href="#main-content" className="skip-link">跳转到工作区</a>
       <div className="header-inner">
-        <Link className="brand" href="/desk">
+        <Link className="brand" href="/" prefetch={false} aria-label="TradePilot 贸航首页">
           <Image className="brand-mark" src="/assets/tradepilot.png" alt="" width={34} height={34} unoptimized />
           <b>TradePilot</b><span className="brand-cn">贸航</span>
         </Link>
