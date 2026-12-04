@@ -18,15 +18,15 @@ export function RouteLine({ product, main, alternatePort, onSelect }: {
 }) {
   const Icon = product.transport_mode === "air" ? Plane : Ship;
   const external = product.resource_tier === "external_partner";
-  return <li className={styles.route}>
+  return <li className={styles.route} data-tier={external ? "external" : main ? "primary" : "alternate"}>
     <strong><Icon size={15} aria-hidden="true" />{product.pol}<ArrowRight size={12} aria-hidden="true" />{product.pod}</strong>
     <Badge tone={main || external ? "accent" : "neutral"}>{external ? "商务新录入·外部合作资源" : main ? "主推" : alternatePort ? "邻港备选" : "备选"}</Badge>
     <p>{product.carrier_service}</p>
     <small>{product.transit_days} 天 · {product.unit_type} · ETD {product.etd} · ETA {product.eta}</small>
-    <small>{!external && "示例产品 · "}指导价 USD {product.guide_quote_usd}／{costUnit(product)} · 有效至 {product.valid_until}</small>
+    <small className={styles.price}>{!external && "示例产品 · "}指导价 <b>USD {product.guide_quote_usd}</b>／{costUnit(product)} · 有效至 {product.valid_until}</small>
     {product.advantage_tags.length > 0 && <small>{product.advantage_tags.join(" · ")}</small>}
     {alternatePort && <small>需确认收货人接受替代港，并另算目的港及末端费用。</small>}
-    {external && <small>内部 · {product.supplier_code} · 成本 USD {product.cost_floor_usd}／{costUnit(product)}。使用前须复核舱位及费用。</small>}
+    {external && <small className={styles.internal}>内部 · {product.supplier_code} · 成本 USD {product.cost_floor_usd}／{costUnit(product)}。使用前须复核舱位及费用。</small>}
     {onSelect && <div><Button variant="secondary" size="sm" onClick={() => onSelect(product)}>确认使用此方案成交</Button></div>}
   </li>;
 }
@@ -123,7 +123,7 @@ function CostApproval({ strategy, inquiryId, ready, approval, onApproval, onDraf
         </div>
       </>}
     </div>}
-    <p className="muted">内部 · 底价 USD {product.cost_floor_usd}／{costUnit(product)} · 等于底价须核对本票主管批准。</p>
+    <p className={styles.internal}>内部 · 底价 USD {product.cost_floor_usd}／{costUnit(product)} · 等于底价须核对本票主管批准。</p>
     <label>拟对客运价 (USD／{costUnit(product)}) <Input type="number" min="0" step="0.01" value={rate} onChange={(event) => setRate(event.target.value)} /></label>
     {rate !== "" && <p className={!canUseRate ? "error-text" : "muted"} role="status">{Number(rate) < product.cost_floor_usd ? "低于底价，已拦截。"
       : !canUseRate ? declined ? "首单支持未获批准，等于底价的报价已拦截。" : "审批待核，只能发送条件式议价意向。"
@@ -150,7 +150,7 @@ export function StrategyCard({ strategy, inquiryId, ready, approval, onApproval,
     外部供应商整合模式: "我们正在核查可行路线，会在取得船期或航班及费用明细后跟进。",
   };
   const products = routeOptions(strategy);
-  return <section className={styles.lane} aria-label={`${strategy.pod} ${strategy.mode}`}>
+  return <section className={styles.lane} data-mode={strategy.mode} aria-label={`${strategy.pod} ${strategy.mode}`}>
     <div className={styles.laneTitle}><h3>{strategy.pod}</h3><Badge tone={strategy.mode === "优势直配模式" || strategy.mode === "外部合作资源命中模式" ? "accent" : "warning"}>{strategy.mode}</Badge></div>
     {products.length > 0 && <ul className={styles.routeList}>{products.map((product, index) =>
       <RouteLine key={product.id} product={product} main={!index} alternatePort={product.pod !== strategy.pod} onSelect={onSelect} />)}</ul>}
