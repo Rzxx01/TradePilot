@@ -2,7 +2,7 @@ import Link from "next/link";
 import { readSimulatorCases } from "@/lib/simulator-cases";
 import { CaseWorkspace } from "./workspace";
 
-export const metadata = { title: "沙盘压力验收" };
+export const metadata = { title: "沙盘压力验收", icons: { icon: "/assets/tradepilot.png" } };
 
 export default function SimulatorCasesPage() {
   return <>

@@ -54,10 +54,10 @@ export function CaseWorkspace({ cases }: { cases: ReturnType<typeof readSimulato
     </form>
     <section className="panel">
       <div className="panel-heading"><h2>判定结果</h2></div>
-      <div className={styles.operations} role="status">
+      <div className={`${styles.operations} ${styles.caseResult}`} role="status">
         <p>预期 <code>{selected.expected}</code></p>
         {result && <>
-          <div className={styles.actions}><code>{result.actual}</code>
+          <div className={styles.actions}><strong>实际</strong><code>{result.actual}</code>
             <Badge tone={result.actual === selected.expected ? "accent" : "warning"}>
               {result.actual === selected.expected ? "符合预期" : "与原用例预期不同"}
             </Badge></div>

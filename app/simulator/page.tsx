@@ -4,7 +4,7 @@ import { sceneTags } from "@/lib/fulfillment";
 import Link from "next/link";
 import { SimulatorWorkspace } from "./workspace";
 
-export const metadata = { title: "出海实战沙盘" };
+export const metadata = { title: "出海实战沙盘", icons: { icon: "/assets/tradepilot.png" } };
 
 export default function SimulatorPage() {
   return <>
