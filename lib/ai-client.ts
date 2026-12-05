@@ -110,13 +110,14 @@ export function hasInternalLeak(text: string, forbiddenTerms: readonly string[] 
 }
 
 export async function callAiJson({
-  request, system, user, maxTokens = 1400, timeoutMs = 15_000,
+  request, system, user, maxTokens = 1400, timeoutMs = 15_000, forbiddenTerms,
 }: {
   request: Request;
   system: string;
   user: string;
   maxTokens?: number;
   timeoutMs?: number;
+  forbiddenTerms?: readonly string[];
 }) {
   const started = Date.now();
   const userKey = request.headers.get("x-user-llm-key")?.trim();
@@ -150,10 +151,10 @@ export async function callAiJson({
     if (result.status < 200 || result.status >= 300) return fail(`AI 服务返回 HTTP ${result.status}。`);
     const parsed = responseSchema.safeParse(result.payload);
     if (!parsed.success) return fail("AI 服务返回格式无效。");
-    const content = parsed.data.choices[0].message.content;
+    const content = parsed.data.choices[0].message.content.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, "$1");
     const data: unknown = JSON.parse(content);
     const normalized = JSON.stringify(data);
-    if (hasInternalLeak(normalized) || normalized.includes(key)) return fail("AI 返回内容包含内部字段。");
+    if (hasInternalLeak(normalized, forbiddenTerms) || normalized.includes(key)) return fail("AI 返回内容包含内部字段。");
     return { ok: true as const, ...details(), data };
   } catch (error) {
     if (error instanceof PrivateAddressError) return fail(publicUrlError);

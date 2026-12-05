@@ -5,7 +5,19 @@
 .editor label { font-size: 12px; font-weight: 650; }
 .editor > button { justify-self: end; }
 .samplePicker { display: grid; gap: 5px; }
-.samplePicker select { width: 100%; border: 1px solid #aac3d6; border-radius: 4px; min-height: 38px; padding: 5px 8px; background: #edf5fa; color: var(--navy); }
+.editor select { border: 1px solid #aac3d6; border-radius: 4px; min-height: 38px; padding: 5px 8px; background: #edf5fa; color: var(--navy); }
+.samplePicker select { width: 100%; }
+.inquiryActions, .diagnosisHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.inquiryActions label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.diagnosis { display: grid; gap: 9px; padding: 13px 14px; background: #eef8f5; border: 1px solid #a1c7bc; border-radius: 6px; overflow-wrap: anywhere; }
+.diagnosis h3 { font-size: 15px; }
+.diagnosis h4, .diagnosis p { font-size: 13px; }
+.diagnosisHeading strong { color: #155f4a; font-size: 23px; font-variant-numeric: tabular-nums; }
+.dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
+.dimensions > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 3px; border-bottom: 1px solid #a1c7bc; padding: 2px 0; }
+.dimensions dt { color: var(--muted); font-size: 12px; }
+.dimensions dd { font-weight: 650; font-size: 12px; }
+.diagnosis .profile { white-space: normal; }
 .reader .editor { padding: 15px 18px 18px; }
 .editor .email { min-height: 340px; font-size: 14px; line-height: 1.65; padding: 11px 12px; color: #263f52; }
 .empty { display: grid; justify-items: start; gap: 7px; min-height: 164px; align-content: center; padding: 22px; color: var(--muted); }
