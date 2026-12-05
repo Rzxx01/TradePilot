@@ -1,12 +1,37 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronDown, ExternalLink } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { reportMode, type RunMode } from "@/lib/run-mode";
 import type { ZhihuAnchor } from "@/lib/seed-data";
 import type { ZhihuRef } from "@/shared/schema";
 import { Badge, Button } from "./ui";
 import styles from "./zhihu-results.module.css";
+
+function Summary({ text }: { text: string }) {
+  const id = useId();
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+
+  useEffect(() => {
+    const element = paragraph.current;
+    if (!element || expanded) return;
+    const measure = () => setOverflows(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [text, expanded]);
+
+  return <div>
+    <p id={id} ref={paragraph} className={styles.summary} data-expanded={expanded}>{text}</p>
+    {(overflows || expanded) && <button type="button" className={styles.toggle} aria-controls={id}
+      aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? "收起摘要" : "展开摘要"}<ChevronDown size={14} aria-hidden="true" />
+    </button>}
+  </div>;
+}
 
 export function ZhihuResults({ anchor, onAdopt, canAdopt, draft = "" }: {
   anchor: ZhihuAnchor;
@@ -49,10 +74,10 @@ export function ZhihuResults({ anchor, onAdopt, canAdopt, draft = "" }: {
       const adopted = draft.replace(/\s+/g, " ").includes(ref.adoptable_snippet.replace(/\s+/g, " "));
       return <article className={styles.reference} key={ref.url}>
         <div className={styles.actions}><strong>{ref.author}</strong><Badge tone={online ? "info" : "neutral"}>{online ? "知乎原帖摘要" : "本地精选 · 离线回退"}</Badge></div>
-        <p>{ref.summary}</p>
-        {ref.pitfall_tip && <p><strong>避坑提示</strong> {ref.pitfall_tip}</p>}
-        {online && <p className="muted">避坑提示与可采纳话术由 TradePilot 知识库整理。</p>}
-        <blockquote lang="en">{ref.adoptable_snippet}</blockquote>
+        <Summary text={ref.summary} />
+        {ref.pitfall_tip && <p className={styles.pitfall}><strong>避坑提示</strong> {ref.pitfall_tip}</p>}
+        <div className={styles.snippet}><h4>项目整理可采纳英文话术</h4><blockquote lang="en">{ref.adoptable_snippet}</blockquote></div>
+        {online && <p className={styles.attribution}>避坑提示与可采纳话术由 TradePilot 知识库整理。</p>}
         <div className={styles.actions}>
           <Button size="sm" variant="secondary" disabled={!canAdopt || adopted} onClick={() => setNotice(onAdopt(ref.adoptable_snippet))}>
             {adopted ? "已采纳" : "采纳到英文草稿"}

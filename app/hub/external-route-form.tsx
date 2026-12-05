@@ -10,20 +10,28 @@ import { normalizeAirTier, normalizeContainer, normalizeTerminalCode } from "@/l
 import { SupplierEntrySchema, type TransportMode } from "@/shared/schema";
 
 import styles from "../workspace-modules.module.css";
+import hub from "./hub.module.css";
 
-const fields = [
-  { name: "pol", label: "起运港 / 机场代码", placeholder: "CNYTN 或 SZX" },
-  { name: "pod", label: "目的港 / 机场代码", placeholder: "USSAV 或 LAX" },
-  { name: "supplier_code", label: "供应商内部代号", placeholder: "美东合作商 A" },
-  { name: "carrier_service", label: "承运人与服务", placeholder: "美东周班 · 经中转港" },
-  { name: "unit_type", label: "箱型 / 计费重档位", placeholder: "40HQ 或 +500kg" },
-  { name: "transit_days", label: "运程（天）", type: "number", min: 1, step: 1 },
-  { name: "etd", label: "预计起运 ETD", type: "date" },
-  { name: "cut_off", label: "截单 / 截关日期", type: "date" },
-  { name: "valid_until", label: "运价有效期至", type: "date" },
-  { name: "cost_floor_usd", label: "成本底价 (USD)", type: "number", min: 0.01, step: 0.01 },
-  { name: "guide_quote_usd", label: "指导价 (USD)", type: "number", min: 0.01, step: 0.01 },
+const groups = [
+  { title: "航线与服务", fields: [
+    { name: "pol", label: "起运港 / 机场代码", placeholder: "CNYTN 或 SZX" },
+    { name: "pod", label: "目的港 / 机场代码", placeholder: "USSAV 或 LAX" },
+    { name: "supplier_code", label: "供应商内部代号", placeholder: "美东合作商 A" },
+    { name: "carrier_service", label: "承运人与服务", placeholder: "美东周班 · 经中转港" },
+    { name: "unit_type", label: "箱型 / 计费重档位", placeholder: "40HQ 或 +500kg" },
+  ] },
+  { title: "船期与有效期", fields: [
+    { name: "transit_days", label: "运程（天）", type: "number", min: 1, step: 1 },
+    { name: "etd", label: "预计起运 ETD", type: "date" },
+    { name: "cut_off", label: "截单 / 截关日期", type: "date" },
+    { name: "valid_until", label: "运价有效期至", type: "date" },
+  ] },
+  { title: "成本与指导价", fields: [
+    { name: "cost_floor_usd", label: "成本底价 (USD)", type: "number", min: 0.01, step: 0.01 },
+    { name: "guide_quote_usd", label: "指导价 (USD)", type: "number", min: 0.01, step: 0.01 },
+  ] },
 ] as const;
+const fields = [...groups[0].fields, ...groups[1].fields, ...groups[2].fields];
 
 type ExternalRouteFormProps = { prefill?: RoutePrefill; onCancel: () => void; onSave: () => void };
 
@@ -72,31 +80,34 @@ export function ExternalRouteForm({ prefill, onCancel, onSave }: ExternalRouteFo
   }
 
   return (
-    <form className={styles.routeForm} onSubmit={submit}>
-      <label className={styles.formField}>
-        运输方式
-        <select name="transport_mode" className={styles.select} value={mode} onChange={(event) => setMode(event.target.value as TransportMode)}>
-          <option value="ocean">海运</option>
-          <option value="air">空运</option>
-        </select>
-      </label>
-      <div className={styles.formGrid}>
-        {fields.map(({ name, label, ...inputProps }) => (
-          <label className={styles.formField} key={name}>
-            {name === "cost_floor_usd" || name === "guide_quote_usd" ? `${label}／${mode === "air" ? "kg CW" : "规格单位"}` : label}
-            <Input name={name} required {...inputProps}
-              {...(name === "etd" ? { value: etd, onChange: (event) => setEtd(event.target.value) }
-                : name === "transit_days" ? { value: days, onChange: (event) => setDays(event.target.value) }
-                  : { defaultValue: name === "pol" || name === "pod" || name === "unit_type" ? prefill?.[name] : undefined })} />
-          </label>
-        ))}
-        <label className={styles.formField}>预计抵达 ETA <Input type="date" value={eta} readOnly /></label>
-      </div>
-      {mode === "air" && prefill?.cw && <p className="muted">参考计费重 {prefill.cw} kg，请按航司费率核定重量档。</p>}
-      <label className={styles.formField}>
-        附加费备注
-        <Textarea name="remarks" rows={2} placeholder="如美国目的港费用、舱位确认条件" />
-      </label>
+    <form className={`${styles.routeForm} ${hub.form}`} onSubmit={submit}>
+      {groups.map((group, index) => <fieldset key={group.title}>
+        <legend>{group.title}</legend>
+        <div className={styles.formGrid}>
+          {index === 0 && <label className={styles.formField}>
+            运输方式
+            <select name="transport_mode" className={styles.select} value={mode} onChange={(event) => setMode(event.target.value as TransportMode)}>
+              <option value="ocean">海运</option>
+              <option value="air">空运</option>
+            </select>
+          </label>}
+          {group.fields.map(({ name, label, ...inputProps }) => (
+            <label className={styles.formField} key={name}>
+              {name === "cost_floor_usd" || name === "guide_quote_usd" ? `${label}／${mode === "air" ? "kg CW" : "规格单位"}` : label}
+              <Input name={name} required {...inputProps}
+                {...(name === "etd" ? { value: etd, onChange: (event) => setEtd(event.target.value) }
+                  : name === "transit_days" ? { value: days, onChange: (event) => setDays(event.target.value) }
+                    : { defaultValue: name === "pol" || name === "pod" || name === "unit_type" ? prefill?.[name] : undefined })} />
+            </label>
+          ))}
+          {index === 1 && <label className={styles.formField}>预计抵达 ETA <Input type="date" value={eta} readOnly /></label>}
+        </div>
+        {index === 0 && mode === "air" && prefill?.cw && <p className="muted">参考计费重 {prefill.cw} kg，请按航司费率核定重量档。</p>}
+        {index === 2 && <label className={styles.formField}>
+          附加费备注
+          <Textarea name="remarks" rows={2} placeholder="如美国目的港费用、舱位确认条件" />
+        </label>}
+      </fieldset>)}
       {error && <p className={styles.formError} role="alert">{error}</p>}
       <div className={styles.formActions}>
         <Button type="button" variant="secondary" onClick={onCancel}>取消</Button>

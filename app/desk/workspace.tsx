@@ -15,6 +15,7 @@ import { reportMode } from "@/lib/run-mode";
 import type { ZhihuAnchor } from "@/lib/seed-data";
 import type { InquiryAnalysis, InquirySample, RouteProduct } from "@/shared/schema";
 import { RouteLine, StrategyCard } from "./strategy-cards";
+import { RouteMap } from "./route-map";
 import styles from "./workspace.module.css";
 
 const fieldNames = {
@@ -65,6 +66,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
   const [text, setText] = useState(emailText(inquiries[0]));
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [draft, setDraft] = useState<ReplyDraft | null>(null);
+  const draftHeading = useRef<HTMLHeadingElement>(null);
   const [copyStatus, setCopyStatus] = useState("");
   const englishDraft = useRef<HTMLTextAreaElement>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -178,6 +180,11 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
     setCopyStatus("");
   }
 
+  function viewDraft() {
+    draftHeading.current?.focus({ preventScroll: true });
+    draftHeading.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+
   function confirmOrder() {
     if (!selected || !analysis || !inquiryId) return;
     const matching = deskStrategies(analysis, text, listExternalRoutes()).flatMap(routeOptions)
@@ -200,25 +207,42 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
 
   return (
     <div className={styles.grid}>
-      <Card>
-        <div className="panel-heading"><h2><Inbox size={17} />询盘原文</h2><Badge tone={sample ? "accent" : "info"} title={sample?.source_note}>{sample?.source_label ?? "实时输入"}</Badge></div>
-        <form className={styles.editor} onSubmit={analyze}>
-          <label className={styles.samplePicker}>
-            <span>测试询盘</span>
-            <select value={sampleId} disabled={analyzing}
-              onChange={(event) => { const id = event.target.value; changeText(emailText(inquiries.find((item) => item.id === id)), id); }}>
-              <option value="">手动输入</option>
-              {inquiries.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-            </select>
-          </label>
-          <label htmlFor="inquiry-text">英文邮件</label>
-          <Textarea id="inquiry-text" lang="en" rows={18} maxLength={20_000} value={text}
-            placeholder="Paste an inquiry email…" onChange={(event) => changeText(event.target.value)}
-            disabled={analyzing} spellCheck={false} className={styles.email} />
-          {error && <p className="error-text" role="alert">{error}</p>}
-          <Button type="submit" disabled={!text.trim() || analyzing}><ScanLine size={16} />{analyzing ? "解析中…" : result ? "重新解析" : "解析询盘"}</Button>
-        </form>
-      </Card>
+      <div className={styles.stack}>
+        <Card className={styles.reader}>
+          <div className="panel-heading"><h2><Inbox size={17} />询盘原文</h2><Badge tone={sample ? "accent" : "info"} title={sample?.source_note}>{sample?.source_label ?? "实时输入"}</Badge></div>
+          <form className={styles.editor} onSubmit={analyze}>
+            <label className={styles.samplePicker}>
+              <span>测试询盘</span>
+              <select value={sampleId} disabled={analyzing}
+                onChange={(event) => { const id = event.target.value; changeText(emailText(inquiries.find((item) => item.id === id)), id); }}>
+                <option value="">手动输入</option>
+                {inquiries.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+              </select>
+            </label>
+            <label htmlFor="inquiry-text">英文邮件</label>
+            <Textarea id="inquiry-text" lang="en" rows={18} maxLength={20_000} value={text}
+              placeholder="Paste an inquiry email…" onChange={(event) => changeText(event.target.value)}
+              disabled={analyzing} spellCheck={false} className={styles.email} />
+            {error && <p className="error-text" role="alert">{error}</p>}
+            <Button type="submit" disabled={!text.trim() || analyzing}><ScanLine size={16} />{analyzing ? "解析中…" : result ? "重新解析" : "解析询盘"}</Button>
+          </form>
+        </Card>
+        <Card>
+          <div className="panel-heading"><h2 ref={draftHeading} tabIndex={-1}><Send size={17} />双语回复草稿</h2></div>
+          {draft ? <div className={styles.editor}>
+            <label htmlFor="reply-en">英文回复</label>
+            <Textarea id="reply-en" lang="en" rows={10} value={draft.en} ref={englishDraft} disabled={analyzing} onCopy={guardManualCopy}
+              onChange={(event) => { setDraft({ ...draft, en: event.target.value }); setCopyStatus(""); }} />
+            <Button variant="secondary" size="sm" onClick={copyEnglish} disabled={analyzing || !draft.en.trim()}>
+              <Copy size={14} />复制英文回复
+            </Button>
+            {copyStatus && <p className="muted" role="status">{copyStatus}</p>}
+            <label htmlFor="reply-zh">中文回复</label>
+            <Textarea id="reply-zh" lang="zh-CN" rows={8} value={draft.zh} disabled={analyzing} onCopy={guardManualCopy}
+              onChange={(event) => setDraft({ ...draft, zh: event.target.value })} />
+          </div> : <p className="section-body muted">解析询盘后生成回复。</p>}
+        </Card>
+      </div>
 
       <div className={styles.stack}>
         <Card>
@@ -260,7 +284,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
           <div className="section-body">
             {!result && <p className="muted">日期、单位、合规与邮件线索</p>}
             {result && !result.risk.findings.length && !result.analysis.warnings.length && <p className="muted">暂无命中项。</p>}
-            {result?.risk.findings.map((item) => <article className={styles.finding} key={item.code}>
+            {result?.risk.findings.map((item) => <article className={styles.finding} data-risk={result.risk.level} key={item.code}>
               <h3>{riskNames[item.code]}</h3><p>{item.verification_action}</p><mark lang="en">{item.evidence_text}</mark>
             </article>)}
             {analysis?.warnings.map((item) => <article className={styles.finding} key={item.code}>
@@ -275,24 +299,10 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
         </Card>
       </div>
 
-      <div className={styles.stack}>
-        <Card>
-          <div className="panel-heading"><h2><Send size={17} />双语回复草稿</h2></div>
-          {draft ? <div className={styles.editor}>
-            <label htmlFor="reply-en">英文回复</label>
-            <Textarea id="reply-en" lang="en" rows={10} value={draft.en} ref={englishDraft} disabled={analyzing} onCopy={guardManualCopy}
-              onChange={(event) => { setDraft({ ...draft, en: event.target.value }); setCopyStatus(""); }} />
-            <Button variant="secondary" size="sm" onClick={copyEnglish} disabled={analyzing || !draft.en.trim()}>
-              <Copy size={14} />复制英文回复
-            </Button>
-            {copyStatus && <p className="muted" role="status">{copyStatus}</p>}
-            <label htmlFor="reply-zh">中文回复</label>
-            <Textarea id="reply-zh" lang="zh-CN" rows={8} value={draft.zh} disabled={analyzing} onCopy={guardManualCopy}
-              onChange={(event) => setDraft({ ...draft, zh: event.target.value })} />
-          </div> : <p className="section-body muted">解析询盘后生成回复。</p>}
-        </Card>
+      <div className={styles.rail}>
         <Card>
           <div className="panel-heading"><h2><Ship size={17} />航线资源</h2><Link href="/hub" className="inline-action">查看资源库 <ArrowRight size={13} /></Link></div>
+          <RouteMap origin={analysis?.pol?.value} destinations={analysis?.pod?.value} pending={routeNeedsConfirmation} />
           {!analysis && <ul className={styles.routeList}>{products.slice(0, 2).map((product, i) => <RouteLine key={product.id} product={product} main={!i} />)}</ul>}
           {analysis && !routeNeedsConfirmation && !missingContainer && !strategies.length && <p className="section-body muted">确认运输方式和起讫地后可查询航线。</p>}
           {routeNeedsConfirmation && <p className="section-body muted">请先核对运输方式或按起运机场分别核价。</p>}
@@ -302,7 +312,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
             const product = strategy.mode === "成本价维护评估与特批模式" ? strategy.evaluated_product : undefined;
             const approval = product && approvals.find((item) => matchingApproval(item, inquiryId, product, ready));
             return <StrategyCard key={`${inquiryId}-${strategy.mode}-${strategy.pod}-${product?.id ?? ""}`} {...{ strategy, inquiryId, ready, approval }}
-              onDraft={adoptStrategy} onSelect={!order ? (route) => { setOrderError(""); setSelected(route); } : undefined}
+              onDraft={adoptStrategy} onViewDraft={viewDraft} onSelect={!order ? (route) => { setOrderError(""); setSelected(route); } : undefined}
               onApproval={(record) => setApprovals((current) => [...current.filter((item) => item.product_id !== record.product_id), record])} />;
           })}
           {alternateAir.length > 0 && <section className={styles.lane}><h3 className={styles.laneTitle}>HKG 备选</h3><ul className={styles.routeList}>{alternateAir.map((product) => <RouteLine key={product.id} product={product} />)}</ul></section>}
