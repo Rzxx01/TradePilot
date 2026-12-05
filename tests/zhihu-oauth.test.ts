@@ -84,6 +84,7 @@ test("missing, modified, expired and unsigned OAuth state never exchange a code"
 });
 
 test("valid authorization exchanges the code, returns to the workspace and persists only identity", async (t) => {
+  delete process.env.ZHIHU_API_KEY;
   const fetch = t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
     if (url.pathname === "/access_token") {
       assert.equal(url.href, "https://openapi.zhihu.com/access_token");
@@ -101,10 +102,10 @@ test("valid authorization exchanges the code, returns to the workspace and persi
     }
     assert.equal(url.href, "https://openapi.zhihu.com/user");
     const headers = new Headers(init.headers);
-    assert.equal(headers.get("Authorization"), "Bearer fixture-search-key");
-    assert.equal(headers.get("X-OAuth-Token"), tokenFixture);
-    assert.match(headers.get("X-Request-Timestamp")!, /^\d+$/);
-    return Response.json({ code: 20000, data: { Fullname: profile.name, AvatarUrl: profile.avatarUrl, mobile: "excluded" } });
+    assert.equal(headers.get("Authorization"), "Bearer " + tokenFixture);
+    assert.equal(headers.has("X-OAuth-Token"), false);
+    assert.equal(headers.has("X-Request-Timestamp"), false);
+    return Response.json({ fullname: profile.name, avatar_path: profile.avatarUrl, phone_no: "excluded" });
   });
 
   const login = begin();
