@@ -1,12 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PlugZap, RotateCcw, Save, Settings2, Trash2 } from "lucide-react";
+import { PlugZap, Save, Settings2, Trash2 } from "lucide-react";
 import { emptyUserAiConfig, getUserAiConfig, getUserAiHeaders, saveUserAiConfig, subscribeUserAiConfig, type UserAiConfig } from "@/lib/client-ai";
 import { Button, Dialog, Input } from "@/components/ui";
 
-const DEFAULT_BASE_URL = "https://api.deepseek.com/v1";
-const DEFAULT_MODEL = "deepseek-chat";
+const PROVIDERS = [
+  ["DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"],
+  ["OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"],
+  ["通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"],
+  ["智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"],
+  ["Moonshot", "https://api.moonshot.cn/v1", "moonshot-v1-8k"],
+  ["自定义", "", ""],
+] as const;
 
 export function ApiSettings() {
   const [open, setOpen] = useState(false);
@@ -14,6 +20,7 @@ export function ApiSettings() {
   const [hasKey, setHasKey] = useState(false);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [provider, setProvider] = useState("自定义");
 
   useEffect(() => {
     const sync = () => setHasKey(Boolean(getUserAiConfig().apiKey.trim()));
@@ -22,13 +29,24 @@ export function ApiSettings() {
   }, []);
 
   function openSettings() {
-    setConfig(getUserAiConfig());
+    const saved = getUserAiConfig();
+    setConfig(saved);
+    setProvider(PROVIDERS.find(([, baseUrl, model]) => baseUrl === saved.baseUrl && model === saved.model)?.[0] ?? "自定义");
     setStatus("");
     setOpen(true);
   }
 
   function update(field: keyof UserAiConfig, value: string) {
     setConfig((current) => ({ ...current, [field]: value }));
+    if (field !== "apiKey") setProvider("自定义");
+  }
+
+  function selectProvider(name: string) {
+    const selected = PROVIDERS.find(([label]) => label === name);
+    if (!selected) return;
+    const [, baseUrl, model] = selected;
+    setProvider(name);
+    setConfig((current) => ({ ...current, baseUrl, model }));
   }
 
   async function testConnection() {
@@ -55,8 +73,8 @@ export function ApiSettings() {
 
   function save() {
     const next = { baseUrl: config.baseUrl.trim(), model: config.model.trim(), apiKey: config.apiKey.trim() };
-    if (!next.apiKey) {
-      setStatus("请填写 API Key。");
+    if (!next.baseUrl || !next.model || !next.apiKey) {
+      setStatus(`请填写${!next.baseUrl ? " Base URL" : !next.model ? " Model" : " API Key"}。`);
       return;
     }
     try {
@@ -72,6 +90,7 @@ export function ApiSettings() {
     try {
       saveUserAiConfig(null);
       setConfig(emptyUserAiConfig);
+      setProvider("自定义");
       setStatus("已清除，恢复默认服务端配置。");
     } catch {
       setStatus("浏览器未允许清除 API 设置。");
@@ -86,21 +105,24 @@ export function ApiSettings() {
       <div className="api-guide">
         <p><strong>3 步接入</strong></p>
         <ol>
-          <li>比赛评审期默认使用内置服务，无需填写。</li>
-          <li>赛后或个人长期使用时，准备 DeepSeek / OpenAI 兼容 Key。</li>
-          <li>填入配置、测试并保存。Key 仅保存在本机浏览器，请求时随请求发送。</li>
+          <li>选择或填写你的服务商。</li>
+          <li>粘贴该服务商的 API Key。</li>
+          <li>点测试连接并保存。</li>
         </ol>
       </div>
       <div className="api-settings-form">
+        <label htmlFor="api-provider">服务商</label>
+        <select id="api-provider" className="input" value={provider} onChange={(event) => selectProvider(event.target.value)}>
+          {PROVIDERS.map(([name]) => <option key={name}>{name}</option>)}
+        </select>
         <label htmlFor="api-base-url">Base URL</label>
-        <Input id="api-base-url" value={config.baseUrl} onChange={(event) => update("baseUrl", event.target.value)} placeholder={DEFAULT_BASE_URL} autoComplete="url" />
+        <Input id="api-base-url" value={config.baseUrl} onChange={(event) => update("baseUrl", event.target.value)} placeholder="https://api.example.com/v1" autoComplete="url" />
         <label htmlFor="api-model">Model</label>
-        <Input id="api-model" value={config.model} onChange={(event) => update("model", event.target.value)} placeholder={DEFAULT_MODEL} />
+        <Input id="api-model" value={config.model} onChange={(event) => update("model", event.target.value)} placeholder="model-name" />
         <label htmlFor="api-key">API Key</label>
         <Input id="api-key" type="password" value={config.apiKey} onChange={(event) => update("apiKey", event.target.value)} placeholder="sk-..." autoComplete="off" />
       </div>
       <div className="api-settings-actions">
-        <Button variant="ghost" size="sm" onClick={() => setConfig({ baseUrl: DEFAULT_BASE_URL, model: DEFAULT_MODEL, apiKey: config.apiKey })}><RotateCcw size={14} />一键填入 DeepSeek 默认值</Button>
         <Button variant="secondary" size="sm" disabled={busy} onClick={testConnection}><PlugZap size={14} />测试连接</Button>
         <Button size="sm" disabled={busy} onClick={save}><Save size={14} />保存生效</Button>
         <Button variant="danger" size="sm" disabled={busy} onClick={clear}><Trash2 size={14} />清除恢复默认</Button>

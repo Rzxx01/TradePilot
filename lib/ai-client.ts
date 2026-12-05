@@ -110,7 +110,7 @@ export function hasInternalLeak(text: string, forbiddenTerms: readonly string[] 
 }
 
 export async function callAiJson({
-  request, system, user, maxTokens = 1400, timeoutMs = 15_000, forbiddenTerms,
+  request, system, user, maxTokens = 1400, timeoutMs = 15_000, forbiddenTerms, internalOutput = false,
 }: {
   request: Request;
   system: string;
@@ -118,17 +118,21 @@ export async function callAiJson({
   maxTokens?: number;
   timeoutMs?: number;
   forbiddenTerms?: readonly string[];
+  internalOutput?: boolean;
 }) {
   const started = Date.now();
   const userKey = request.headers.get("x-user-llm-key")?.trim();
+  const userBase = request.headers.get("x-user-llm-base-url")?.trim();
+  const userModel = request.headers.get("x-user-llm-model")?.trim();
+  if (userKey && (!userBase || !userModel)) return { ok: false as const, source: "byok" as const, model: null, latencyMs: Date.now() - started, error: "自带 API Key 需要同时填写 Base URL 和 Model。" };
   const key = userKey || process.env.OPENAI_API_KEY?.trim();
   const source = userKey ? "byok" as const : key ? "server" as const : "none" as const;
-  const model = (userKey ? request.headers.get("x-user-llm-model") : process.env.OPENAI_MODEL)?.trim() || DEFAULT_MODEL;
+  const model = (userKey ? userModel : process.env.OPENAI_MODEL)?.trim() || DEFAULT_MODEL;
   const details = () => ({ source, model: key && !model.includes(key) ? model : null, latencyMs: Date.now() - started });
   const fail = (error: string) => ({ ok: false as const, ...details(), error });
   if (!allowed(request)) return { ...fail("请求过于频繁，请稍后再试。"), reason: "rate_limited" as const };
   if (!key) return fail("未配置 AI 服务。");
-  const base = (userKey ? request.headers.get("x-user-llm-base-url") : process.env.OPENAI_BASE_URL)?.trim();
+  const base = (userKey ? userBase : process.env.OPENAI_BASE_URL)?.trim();
   const endpoint = completionUrl(base || DEFAULT_BASE_URL, Boolean(userKey));
   if (!endpoint) return fail(userKey ? publicUrlError : "服务端 AI 地址配置无效。");
 
@@ -139,7 +143,7 @@ export async function callAiJson({
       model,
       messages: [{ role: "system", content: system }, { role: "user", content: user }],
       max_tokens: maxTokens,
-      ...(endpoint.hostname === "api.openai.com" ? {} : { response_format: { type: "json_object" } }),
+      response_format: { type: "json_object" },
     });
     let result;
     if (userKey) {
@@ -154,7 +158,7 @@ export async function callAiJson({
     const content = parsed.data.choices[0].message.content.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, "$1");
     const data: unknown = JSON.parse(content);
     const normalized = JSON.stringify(data);
-    if (hasInternalLeak(normalized, forbiddenTerms) || normalized.includes(key)) return fail("AI 返回内容包含内部字段。");
+    if ((!internalOutput && hasInternalLeak(normalized, forbiddenTerms)) || normalized.includes(key)) return fail("AI 返回内容包含内部字段。");
     return { ok: true as const, ...details(), data };
   } catch (error) {
     if (error instanceof PrivateAddressError) return fail(publicUrlError);

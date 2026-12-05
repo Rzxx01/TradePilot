@@ -6,6 +6,7 @@ import { type FormEvent, useState } from "react";
 import { Button, Input, Textarea } from "@/components/ui";
 import { arrivalDate, type RoutePrefill } from "@/lib/desk-business";
 import { addExternalRoute } from "@/lib/local-store";
+import { getUserAiHeaders } from "@/lib/client-ai";
 import { normalizeAirTier, normalizeContainer, normalizeTerminalCode } from "@/lib/rules/route-strategy";
 import { SupplierEntrySchema, type TransportMode } from "@/shared/schema";
 
@@ -40,7 +41,40 @@ export function ExternalRouteForm({ prefill, onCancel, onSave }: ExternalRouteFo
   const [mode, setMode] = useState<TransportMode>(prefill?.transport_mode ?? "ocean");
   const [etd, setEtd] = useState("");
   const [days, setDays] = useState("");
+  const [quoteText, setQuoteText] = useState("");
+  const [parsing, setParsing] = useState(false);
+  const [aiStatus, setAiStatus] = useState("");
   const eta = arrivalDate(etd, Number(days));
+
+  async function parseQuote(event: React.MouseEvent<HTMLButtonElement>) {
+    const form = event.currentTarget.form;
+    if (!form) return;
+    setParsing(true);
+    setAiStatus("正在解析…");
+    try {
+      const response = await fetch("/api/ai/assist", { method: "POST", headers: { "Content-Type": "application/json", ...getUserAiHeaders() }, body: JSON.stringify({ action: "parse_quote", text: quoteText }) });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || "AI 解析失败。");
+      for (const { name } of fields) {
+        const value = result.fields[name];
+        if (value == null) continue;
+        if (name === "etd") setEtd(String(value));
+        else if (name === "transit_days") setDays(String(value));
+        else {
+          const input = form.elements.namedItem(name);
+          if (input instanceof HTMLInputElement) input.value = String(value);
+        }
+      }
+      if (result.fields.transport_mode) setMode(result.fields.transport_mode);
+      const missing = result.missing.map((name: string) =>
+        fields.find((field) => field.name === name)?.label ?? "运输方式");
+      setAiStatus(missing.length ? `请核对解析结果，报价中缺少或无效的字段：${missing.join("、")}。` : "已填入解析结果，请人工核对。");
+    } catch (error) {
+      setAiStatus(error instanceof Error ? error.message : "AI 解析失败，请稍后重试。");
+    } finally {
+      setParsing(false);
+    }
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -81,6 +115,12 @@ export function ExternalRouteForm({ prefill, onCancel, onSave }: ExternalRouteFo
 
   return (
     <form className={`${styles.routeForm} ${hub.form}`} onSubmit={submit}>
+      <details>
+        <summary>粘贴同行报价，AI 智能填表</summary>
+        <Textarea aria-label="同行报价" value={quoteText} onChange={(event) => setQuoteText(event.target.value)} maxLength={4000} rows={4} placeholder="粘贴同行微信或邮件报价" />
+        <Button type="button" variant="secondary" disabled={parsing || !quoteText.trim()} onClick={parseQuote}>AI 解析填入</Button>
+        {aiStatus && <p className="muted" role="status">{aiStatus}</p>}
+      </details>
       {groups.map((group, index) => <fieldset key={group.title}>
         <legend>{group.title}</legend>
         <div className={styles.formGrid}>
