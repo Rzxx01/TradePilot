@@ -153,6 +153,16 @@
 .reviewBody summary { cursor: pointer; }
 .reviewLine { padding: 8px 0; border-top: 1px solid var(--line); }
 .reviewLine blockquote { font-weight: 650; }
+.coach { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.reviewBody .coach { border-block: 1px solid var(--line); padding-block: 12px; }
+.reviewBody .coach h3 { margin: 0; }
+.coach h4 { font-size: 13px; font-weight: 650; }
+.coachLists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.coach ol, .coach ul { padding-inline-start: 1.4em; }
+.coach ol { list-style: decimal; }
+.coach ul { list-style: disc; }
+.suggestion { padding: 8px 10px; background: #eef7fc; border-inline-start: 3px solid #83a4bc; }
+.suggestion p { margin: 0 0 7px; white-space: pre-wrap; }
 .scoreSummary { display: flex; align-items: center; gap: 18px; }
 .scoreSummary .actions { margin-top: 6px; gap: 6px; }
 .ring { display: grid; place-items: center; width: 106px; aspect-ratio: 1; flex: none; border-radius: 50%; background: conic-gradient(#176bb9 0 var(--score), #bdcedb var(--score) 100%); }
@@ -171,7 +181,8 @@
 
 @media (max-width: 760px) {
   .workspace,
-  .scores { grid-template-columns: minmax(0, 1fr); }
+  .scores,
+  .coachLists { grid-template-columns: minmax(0, 1fr); }
   .stages { grid-template-columns: repeat(6, minmax(135px, 1fr)); }
   .ring { width: 88px; }
 }
