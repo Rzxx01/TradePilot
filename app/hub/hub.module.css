@@ -28,8 +28,9 @@
 .form input[readonly] { background: #edf4f9; }
 .gallery { min-width: 0; }
 .library { display: grid; gap: 12px; }
-.library .toolbar { margin-bottom: 0; justify-content: flex-start; }
+.toolbar[data-view="cards"] { justify-content: flex-start; }
 .galleryTools { display: flex; align-items: center; margin-left: auto; gap: 8px; }
+.galleryTools:empty { display: none; }
 .galleryTools input { min-width: 0; width: 180px; min-height: 38px; padding: 6px 9px; border: 1px solid #a9c1d2; border-radius: 4px; background: var(--surface); }
 .stage { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-content: start; overflow: clip; isolation: isolate; overflow-anchor: none; }
 .topic { font-size: 12px; color: var(--muted); }
@@ -72,7 +73,7 @@
 @media (max-width: 650px) {
   .galleryTools { width: 100%; }
   .galleryTools input { width: 0; flex: 1; }
-  .library .toolbar { justify-content: space-between; }
+  .toolbar[data-view="cards"] { justify-content: space-between; }
   .toolbar { padding: 8px; }
   .filters input { flex: 1 1 150px; }
   .filters input, .filters select, .segment button, .form input, .form select, .form textarea, .form button,

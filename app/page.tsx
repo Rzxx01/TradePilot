@@ -8,8 +8,8 @@ import { destinations } from "./_home/destinations";
 import styles from "./_home/home.module.css";
 
 export default function Home() {
-  const rates = products.map(({ id, pol, pod, transport_mode, carrier_service, transit_days, unit_type, guide_quote_usd, etd }) =>
-    ({ id, pol, pod, transport_mode, carrier_service, transit_days, unit_type, guide_quote_usd, etd }));
+  const rates = products.map(({ id, pol, pod, transport_mode, carrier_service, transit_days, unit_type, guide_quote_usd, etd, valid_until }) =>
+    ({ id, pol, pod, transport_mode, carrier_service, transit_days, unit_type, guide_quote_usd, etd, valid_until }));
   return <>
     <Hero />
     <section id="route-network" className={styles.band} aria-labelledby="route-heading">

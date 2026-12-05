@@ -64,6 +64,7 @@
 .lane[data-mode="成本价维护评估与特批模式"] .laneTitle { background: #fff4df; padding-block: 9px; }
 .anchorList button[aria-pressed="true"] { background: var(--selected); color: var(--navy); border-color: #88b2d4; }
 .strategyBody { display: grid; gap: 8px; padding: 10px 13px; font-size: 12px; }
+.draftActions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .strategyBody label, .internal { display: grid; gap: 5px; }
 .strategyBody select { min-height: 36px; width: 100%; color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; background: var(--surface); }
 .strategyBody .checkLabel { grid-template-columns: auto 1fr; align-items: baseline; }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { ChevronLeft, ChevronRight, ExternalLink, Layers, RotateCcw } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import type { KnowledgeCard } from "@/shared/schema";
@@ -12,8 +12,8 @@ import css from "./hub.module.css";
 const wrap = (n: number, length: number) => length ? (n % length + length) % length : 0;
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function KnowledgeGallery({ toolbar, cards, initialCard, onExperience }: {
-  toolbar: ReactNode; cards: KnowledgeCard[]; initialCard?: string; onExperience: (id: string) => void;
+export function KnowledgeGallery({ tools, cards, initialCard, onExperience }: {
+  tools: HTMLDivElement | null; cards: KnowledgeCard[]; initialCard?: string; onExperience: (id: string) => void;
 }) {
   const [ring, setRing] = useState(false);
   const [search, setSearch] = useState("");
@@ -27,6 +27,7 @@ export function KnowledgeGallery({ toolbar, cards, initialCard, onExperience }: 
   const drag = useRef<{ id: number; x: number; y: number; start: number; last: number; time: number; speed: number; moved: boolean } | null>(null);
   const suppressClick = useRef(0);
   const linked = useRef(false);
+  const linkedTile = useRef<HTMLElement>(null);
   const linkedIndex = initialCard ? cards.findIndex(c => c.id === initialCard) : -1;
   const term = search.trim().toLowerCase();
   const shown = cards.filter(c => [c.title, c.summary, c.content, ...c.tags].join(" ").toLowerCase().includes(term));
@@ -58,9 +59,16 @@ export function KnowledgeGallery({ toolbar, cards, initialCard, onExperience }: 
   }, []);
   useLayoutEffect(() => {
     if (linkedIndex < 0 || linked.current) return;
-    linked.current = true;
     setPosition(linkedIndex);
-  }, [linkedIndex]);
+    setOpen(initialCard);
+    const frame = requestAnimationFrame(() => {
+      const tile = linkedTile.current;
+      if (!tile) return;
+      linked.current = true;
+      tile.scrollIntoView({ block: "center", behavior: reduced() ? "instant" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initialCard, linkedIndex]);
 
   function switchLayout(next: boolean) {
     const el = stage.current;
@@ -141,9 +149,7 @@ export function KnowledgeGallery({ toolbar, cards, initialCard, onExperience }: 
   }
 
   return <>
-    <div className={css.toolbar}>
-      {toolbar}
-      <div className={css.galleryTools}>
+    {tools && createPortal(<>
         <div role="group" aria-label="知识卡陈列方式" className={css.segment}>
           <button aria-pressed={!ring} onClick={() => switchLayout(false)}><Layers size={15} />平铺</button>
           <button aria-pressed={ring} onClick={() => switchLayout(true)}><RotateCcw size={15} />环形</button>
@@ -151,8 +157,7 @@ export function KnowledgeGallery({ toolbar, cards, initialCard, onExperience }: 
         <input type="search" aria-label="搜索知识卡" placeholder="搜索知识卡" value={search} onChange={e => {
           stopLayout(); cancelAnimationFrame(frame.current); setSearch(e.target.value); setPosition(0); setOpen(undefined);
         }} />
-      </div>
-    </div>
+    </>, tools)}
     <section className={css.gallery} aria-label="知识卡">
     <div ref={stage} className={css.stage} data-layout={ring && count ? "ring" : "grid"}
       tabIndex={ring && count ? 0 : undefined} aria-label={ring ? "环形知识卡" : undefined}
@@ -169,7 +174,8 @@ export function KnowledgeGallery({ toolbar, cards, initialCard, onExperience }: 
       onPointerMove={move} onPointerUp={release} onPointerCancel={release}
       onPointerLeave={() => { if (!drag.current?.moved) drag.current = null; }}
       style={ring && count ? { height: width < 600 ? 318 : 400 } : undefined}>
-      {shown.map((card, i) => <article key={card.id} data-card={card.id} data-front={ring && i === front || undefined}
+      {shown.map((card, i) => <article key={card.id} ref={card.id === initialCard ? linkedTile : undefined}
+        data-card={card.id} data-front={ring && i === front || undefined}
         className={css.tile} style={ring ? ringPose(i, position, count, width) : undefined} aria-hidden={ring && i !== front || undefined}
         onClick={ring ? () => select(i) : undefined}>
         <small className={css.topic}>{card.tags[0]}</small>

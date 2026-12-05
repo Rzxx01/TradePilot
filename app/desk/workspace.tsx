@@ -66,6 +66,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
   const [text, setText] = useState(emailText(inquiries[0]));
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [draft, setDraft] = useState<ReplyDraft | null>(null);
+  const draftHeading = useRef<HTMLHeadingElement>(null);
   const [copyStatus, setCopyStatus] = useState("");
   const englishDraft = useRef<HTMLTextAreaElement>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -179,6 +180,11 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
     setCopyStatus("");
   }
 
+  function viewDraft() {
+    draftHeading.current?.focus({ preventScroll: true });
+    draftHeading.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+
   function confirmOrder() {
     if (!selected || !analysis || !inquiryId) return;
     const matching = deskStrategies(analysis, text, listExternalRoutes()).flatMap(routeOptions)
@@ -222,7 +228,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
           </form>
         </Card>
         <Card>
-          <div className="panel-heading"><h2><Send size={17} />双语回复草稿</h2></div>
+          <div className="panel-heading"><h2 ref={draftHeading} tabIndex={-1}><Send size={17} />双语回复草稿</h2></div>
           {draft ? <div className={styles.editor}>
             <label htmlFor="reply-en">英文回复</label>
             <Textarea id="reply-en" lang="en" rows={10} value={draft.en} ref={englishDraft} disabled={analyzing} onCopy={guardManualCopy}
@@ -306,7 +312,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
             const product = strategy.mode === "成本价维护评估与特批模式" ? strategy.evaluated_product : undefined;
             const approval = product && approvals.find((item) => matchingApproval(item, inquiryId, product, ready));
             return <StrategyCard key={`${inquiryId}-${strategy.mode}-${strategy.pod}-${product?.id ?? ""}`} {...{ strategy, inquiryId, ready, approval }}
-              onDraft={adoptStrategy} onSelect={!order ? (route) => { setOrderError(""); setSelected(route); } : undefined}
+              onDraft={adoptStrategy} onViewDraft={viewDraft} onSelect={!order ? (route) => { setOrderError(""); setSelected(route); } : undefined}
               onApproval={(record) => setApprovals((current) => [...current.filter((item) => item.product_id !== record.product_id), record])} />;
           })}
           {alternateAir.length > 0 && <section className={styles.lane}><h3 className={styles.laneTitle}>HKG 备选</h3><ul className={styles.routeList}>{alternateAir.map((product) => <RouteLine key={product.id} product={product} />)}</ul></section>}

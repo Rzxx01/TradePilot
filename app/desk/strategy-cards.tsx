@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Copy, Plane, Ship } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowRight, ArrowUp, Copy, Plane, Ship } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { Badge, Button, Input, Textarea } from "@/components/ui";
 import { approvedFirstShipment, routeOptions, sourcingText, type FirstShipmentApproval } from "@/lib/desk-business";
@@ -12,6 +12,15 @@ import styles from "./workspace.module.css";
 
 type CostStrategy = Extract<StrategyResult, { mode: "成本价维护评估与特批模式" }>;
 const costUnit = (product: RouteProduct) => product.transport_mode === "air" ? "kg" : product.unit_type;
+
+function DraftAction({ children, onWrite, onViewDraft }: { children: ReactNode; onWrite: () => void; onViewDraft: () => void }) {
+  const [written, setWritten] = useState(false);
+  return <div className={styles.draftActions}>
+    <Button variant="secondary" size="sm" onClick={() => { onWrite(); setWritten(true); }}>{children}</Button>
+    <span role="status">{written ? "已写入双语草稿" : ""}</span>
+    {written && <Button variant="ghost" size="sm" onClick={onViewDraft}>查看草稿 <ArrowUp size={14} aria-hidden="true" /></Button>}
+  </div>;
+}
 
 export function RouteLine({ product, main, alternatePort, onSelect }: {
   product: RouteProduct; main?: boolean; alternatePort?: boolean; onSelect?: (product: RouteProduct) => void;
@@ -70,9 +79,10 @@ function SourcingCard({ request }: { request: SourcingRequest }) {
   </div>;
 }
 
-function CostApproval({ strategy, inquiryId, ready, approval, onApproval, onDraft }: {
+function CostApproval({ strategy, inquiryId, ready, approval, onApproval, onDraft, onViewDraft }: {
   strategy: CostStrategy; inquiryId: string; ready?: string; approval?: FirstShipmentApproval;
   onApproval: (approval: FirstShipmentApproval) => void; onDraft: (en: string, zh: string) => void;
+  onViewDraft: () => void;
 }) {
   const [profile, setProfile] = useState<FirstShipmentApproval["customer_profile"]>(approval?.customer_profile ?? "unverified");
   const [quantity, setQuantity] = useState(approval?.expected_monthly_units?.toString() ?? "");
@@ -128,20 +138,21 @@ function CostApproval({ strategy, inquiryId, ready, approval, onApproval, onDraf
     {rate !== "" && <p className={!canUseRate ? "error-text" : "muted"} role="status">{Number(rate) < product.cost_floor_usd ? "低于底价，已拦截。"
       : !canUseRate ? declined ? "首单支持未获批准，等于底价的报价已拦截。" : "审批待核，只能发送条件式议价意向。"
         : "已通过本票底价检查，运价和舱位仍待确认。"}</p>}
-    {canUseRate && <div><Button variant="secondary" size="sm" onClick={() => {
+    {canUseRate && <DraftAction key={rate} onViewDraft={onViewDraft} onWrite={() => {
       const lane = `${product.pol} → ${product.pod}`;
       onDraft(`${lane}, ETD ${product.etd}: indicative freight USD ${Number(rate)} per ${costUnit(product)}, subject to space and rate confirmation.`,
         `${lane}，ETD ${product.etd}：参考运价 USD ${Number(rate)} / ${costUnit(product)}，以舱位、费用及运价确认结果为准。`);
-    }}>写入条件报价</Button></div>}
-    <div><Button variant="secondary" size="sm" onClick={() => onDraft(`${product.pod}: ${negotiationReply(profile)}`,
+    }}>写入条件报价</DraftAction>}
+    <DraftAction onViewDraft={onViewDraft} onWrite={() => onDraft(`${product.pod}: ${negotiationReply(profile)}`,
       profile === "price_shopper" ? `${product.pod}：请确认货好日及参与比价的费用范围。`
-        : `${product.pod}：请先确认货好日及后续货量，我们可据此评估首单合作方案。`)}>采纳对客话术</Button></div>
+        : `${product.pod}：请先确认货好日及后续货量，我们可据此评估首单合作方案。`)}>采纳对客话术</DraftAction>
   </div>;
 }
 
-export function StrategyCard({ strategy, inquiryId, ready, approval, onApproval, onDraft, onSelect }: {
+export function StrategyCard({ strategy, inquiryId, ready, approval, onApproval, onDraft, onViewDraft, onSelect }: {
   strategy: StrategyResult; inquiryId: string; ready?: string; approval?: FirstShipmentApproval;
   onApproval: (approval: FirstShipmentApproval) => void; onDraft: (en: string, zh: string) => void;
+  onViewDraft: () => void;
   onSelect?: (product: RouteProduct) => void;
 }) {
   const replies = {
@@ -155,9 +166,9 @@ export function StrategyCard({ strategy, inquiryId, ready, approval, onApproval,
     {products.length > 0 && <ul className={styles.routeList}>{products.map((product, index) =>
       <RouteLine key={product.id} product={product} main={!index} alternatePort={product.pod !== strategy.pod} onSelect={onSelect} />)}</ul>}
     {strategy.mode === "外部供应商整合模式" && <SourcingCard request={strategy.sourcing_request} />}
-    {strategy.mode === "成本价维护评估与特批模式" && <CostApproval {...{ strategy, inquiryId, ready, approval, onApproval, onDraft }} />}
+    {strategy.mode === "成本价维护评估与特批模式" && <CostApproval {...{ strategy, inquiryId, ready, approval, onApproval, onDraft, onViewDraft }} />}
     {strategy.mode !== "成本价维护评估与特批模式" && <div className={styles.strategyBody}>
-      <Button variant="secondary" size="sm" onClick={() => onDraft(`${strategy.pod}: ${strategy.customer_reply_en}`, `${strategy.pod}：${replies[strategy.mode]}`)}>采纳对客话术</Button>
+      <DraftAction onViewDraft={onViewDraft} onWrite={() => onDraft(`${strategy.pod}: ${strategy.customer_reply_en}`, `${strategy.pod}：${replies[strategy.mode]}`)}>采纳对客话术</DraftAction>
     </div>}
   </section>;
 }

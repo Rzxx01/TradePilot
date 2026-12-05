@@ -24,10 +24,17 @@ export function AppHeader() {
   const [configured, setConfigured] = useState({ llm: false, zhihu: false });
   const [observed, setObserved] = useState<Partial<Record<"llm" | "zhihu", RunMode>>>({});
   const [open, setOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [error, setError] = useState("");
   const live = (observed.llm ? observed.llm === "live" : configured.llm)
     && (observed.zhihu ? observed.zhihu === "live" : configured.zhihu);
   const total = externalRoutes.length + knowledgeCards.length + orders.length;
+
+  function closeAssets() {
+    setOpen(false);
+    setConfirmReset(false);
+    setError("");
+  }
 
   useEffect(() => {
     if (!home) return;
@@ -80,17 +87,23 @@ export function AppHeader() {
           </button>
         </div>
       </div>
-      <Dialog open={open} onClose={() => setOpen(false)} title="本地资产">
+      <Dialog open={open} onClose={closeAssets} title="本地资产">
         <dl className="asset-detail">
           <div><dt>外部航线</dt><dd>{externalRoutes.length}</dd></div>
           <div><dt>复盘知识卡</dt><dd>{knowledgeCards.length}</dd></div>
           <div><dt>演示订单</dt><dd>{orders.length}</dd></div>
         </dl>
         {error && <p className="error-text" role="alert">{error}</p>}
-        <Button variant="danger" disabled={!total} onClick={() => {
-          try { resetDemoState(); setOpen(false); }
-          catch { setError("浏览器未允许清除本地资产。"); }
-        }}><RotateCcw size={15} />重置演示资产</Button>
+        {confirmReset ? <>
+          <p>将清除 {externalRoutes.length} 条外部航线、{knowledgeCards.length} 张复盘卡、{orders.length} 票订单。</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="secondary" autoFocus onClick={() => { setConfirmReset(false); setError(""); }}>取消</Button>
+            <Button variant="danger" disabled={!total} onClick={() => {
+              try { resetDemoState(); closeAssets(); }
+              catch { setError("浏览器未允许清除本地资产。"); }
+            }}>确认清空</Button>
+          </div>
+        </> : <Button variant="danger" disabled={!total} onClick={() => setConfirmReset(true)}><RotateCcw size={15} />重置演示资产</Button>}
       </Dialog>
     </header>
   );

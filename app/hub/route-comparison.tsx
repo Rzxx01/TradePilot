@@ -2,10 +2,11 @@ import { useState } from "react";
 import type { RouteProduct } from "@/shared/schema";
 import hub from "./hub.module.css";
 
-export function RouteComparison({ routes }: { routes: RouteProduct[] }) {
+export function RouteComparison({ routes, today }: { routes: RouteProduct[]; today: string }) {
   const [price, setPrice] = useState(false);
   const groups = new Map<string, RouteProduct[]>();
   for (const route of routes) {
+    if (route.valid_until < today) continue;
     const unit = !price ? "天" : route.transport_mode === "air" ? "USD/kg" : `USD/${route.unit_type}`;
     if (!groups.has(unit)) groups.set(unit, []);
     groups.get(unit)!.push(route);
@@ -28,6 +29,6 @@ export function RouteComparison({ routes }: { routes: RouteProduct[] }) {
         </div>)}
       </div>;
     })}
-    {!routes.length && <p className="muted">没有可对比的航线。</p>}
+    {!groups.size && <p className="muted">{routes.length ? "当前筛选的运价均已过期，暂无有效运价可对比。" : "没有可对比的航线。"}</p>}
   </aside>;
 }

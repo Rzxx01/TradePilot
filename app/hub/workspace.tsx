@@ -8,7 +8,7 @@ import { Badge, Button, Dialog, Tabs } from "@/components/ui";
 import { ZhihuResults } from "@/components/zhihu-results";
 import { insertEnglishSnippet, readDeskSession, writeDeskSession } from "@/lib/desk-draft";
 import type { RoutePrefill } from "@/lib/desk-business";
-import { getActiveExternalRoutes, removeExternalRoute, useLocalAssets } from "@/lib/local-store";
+import { removeExternalRoute, useLocalAssets } from "@/lib/local-store";
 import type { ZhihuAnchor } from "@/lib/seed-data";
 import type { KnowledgeCard, RouteProduct } from "@/shared/schema";
 
@@ -25,20 +25,25 @@ const tierNames = {
 } satisfies Record<RouteProduct["resource_tier"], string>;
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const businessDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" });
 
 type HubWorkspaceProps = {
   products: RouteProduct[];
   cards: KnowledgeCard[];
   anchors: ZhihuAnchor[];
   initialCard?: string;
-  initialCards?: boolean;
+  initialView: "cards" | "routes";
+  initialMode: "all" | "air" | "ocean";
+  initialSearch: string;
   prefill?: RoutePrefill;
 };
 
-export function HubWorkspace({ products, cards, anchors, initialCard, initialCards, prefill }: HubWorkspaceProps) {
+export function HubWorkspace({ products, cards, anchors, initialCard, initialView, initialMode, initialSearch, prefill }: HubWorkspaceProps) {
   const { externalRoutes, knowledgeCards } = useLocalAssets();
-  const [tab, setTab] = useState(initialCard || initialCards ? "cards" : "routes");
-  const [cardId, setCardId] = useState(initialCard);
+  const [tab, setTab] = useState(initialView);
+  const [linkedCard, setLinkedCard] = useState(initialCard);
+  const [cardId, setCardId] = useState<string>();
+  const [galleryTools, setGalleryTools] = useState<HTMLDivElement | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const knowledge = useRef<HTMLElement>(null);
   useEffect(() => setDraft(readDeskSession()?.draft?.en ?? null), []);
@@ -50,23 +55,38 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialCar
   const card = allCards.find(item => item.id === cardId);
   const activeAnchor = card && (anchors.find(anchor => anchor.card_id === card.id)
     ?? anchors.find(anchor => anchor.id === (card.tags.includes("海运") || card.tags.includes("ocean") ? "ocean-cutoff-vgm-si-cy" : "terminals")));
-  const [mode, setMode] = useState("all");
-  const [search, setSearch] = useState("");
-  const keyword = search.trim().toLowerCase();
-  const visibleRoutes = routes.filter(route => (mode === "all" || route.transport_mode === mode)
-    && [route.pol, route.pod, route.carrier_service, route.supplier_code, route.unit_type, tierNames[route.resource_tier]]
-      .join(" ").toLowerCase().includes(keyword));
-  const activeExternalIds = new Set(getActiveExternalRoutes(externalRoutes).map((route) => route.id));
+  const [mode, setMode] = useState<string>(initialMode);
+  const [search, setSearch] = useState(initialSearch);
+  const keywords = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const visibleRoutes = routes.filter(route => {
+    if (mode !== "all" && route.transport_mode !== mode) return false;
+    const text = [route.pol, route.pod, route.carrier_service, route.supplier_code, route.unit_type, tierNames[route.resource_tier]]
+      .join(" ").toLowerCase();
+    return keywords.every(keyword => text.includes(keyword));
+  });
+  const today = businessDate.format(new Date());
+
+  function switchTab(next: typeof tab) {
+    const url = new URL(window.location.href);
+    if (next === "routes" && !url.searchParams.has("card")) url.searchParams.delete("view");
+    else url.searchParams.set("view", next);
+    window.history.replaceState(null, "", url);
+    setTab(next);
+    if (next === "routes") setLinkedCard(undefined);
+  }
+
+  function clearFilters() {
+    const url = new URL(window.location.href);
+    if (!prefill) url.searchParams.delete("mode");
+    url.searchParams.delete("q");
+    window.history.replaceState(null, "", url);
+    setMode("all");
+    setSearch("");
+  }
+
   function scrollToExperience() {
     knowledge.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }
-  const linkedCard = initialCard && card?.id === initialCard;
-  useEffect(() => {
-    if (linkedCard) {
-      const frame = requestAnimationFrame(scrollToExperience);
-      return () => cancelAnimationFrame(frame);
-    }
-  }, [linkedCard]);
 
   function deleteRoute() {
     if (!pendingRemoval) return;
@@ -79,10 +99,12 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialCar
     setPendingRemoval(null);
   }
 
-  const toolbar = <>
+  return (
+    <>
+      <div className={hub.toolbar} data-view={tab}>
         <Tabs
           value={tab}
-          onChange={setTab}
+          onChange={switchTab}
           label="资源库视图"
           items={[
             { value: "routes", label: `航线资源 ${routes.length}` },
@@ -92,10 +114,8 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialCar
         <Button onClick={() => setShowForm(true)}>
           <Plus size={16} aria-hidden="true" /> 录入外部航线
         </Button>
-  </>;
-  return (
-    <>
-      {tab === "routes" && <div className={hub.toolbar}>{toolbar}</div>}
+        <div className={hub.galleryTools} ref={setGalleryTools} />
+      </div>
       {notice && <p className={styles.notice} role="status">{notice}</p>}
       {prefill && !showForm && <Link className="inline-action" href="/desk">返回工作台重查航线 <ArrowRight size={14} aria-hidden="true" /></Link>}
 
@@ -106,6 +126,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialCar
               <option value="all">全部航线</option><option value="ocean">海运</option><option value="air">空运</option>
             </select></label>
             <input aria-label="搜索航线" placeholder="搜索港口、服务或供应商" type="search" value={search} onChange={e => setSearch(e.target.value)} />
+            {(mode !== "all" || search) && <Button variant="secondary" size="sm" onClick={clearFilters}>清空筛选</Button>}
           </div>
           <div className={hub.rateLayout}>
             <div className={`panel table-wrap ${hub.register}`} tabIndex={0} aria-label="航线运价表">
@@ -146,7 +167,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialCar
                         </td>
                         <td role="cell" data-label="运价有效至" className={styles.numerals}>
                           <time dateTime={route.valid_until}>{route.valid_until}</time>
-                          {isExternal && !activeExternalIds.has(route.id) && (
+                          {route.valid_until < today && (
                             <span className={hub.expired}>已过期</span>
                           )}
                         </td>
@@ -176,12 +197,12 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialCar
               </table>
               {!visibleRoutes.length && <p className="section-body muted">没有匹配的航线。</p>}
             </div>
-            <RouteComparison routes={visibleRoutes} />
+            <RouteComparison routes={visibleRoutes} today={today} />
           </div>
         </section>
       ) : (
         <div className={hub.library}>
-          <KnowledgeGallery toolbar={toolbar} cards={allCards} initialCard={initialCard} onExperience={id => {
+          <KnowledgeGallery tools={galleryTools} cards={allCards} initialCard={linkedCard} onExperience={id => {
             setCardId(id);
             requestAnimationFrame(scrollToExperience);
           }} />
@@ -208,9 +229,8 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialCar
           prefill={prefill}
           onCancel={() => setShowForm(false)}
           onSave={() => {
-            setTab("routes");
-            setSearch("");
-            setMode("all");
+            switchTab("routes");
+            clearFilters();
             setShowForm(false);
             setNotice("外部航线已入库。");
           }}

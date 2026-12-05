@@ -74,7 +74,8 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
   const [orderId, setOrderId] = useState(initialOrder ?? "");
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState<{ orderId: string; key: string; label: string; part?: MilestonePart } | null>(null);
-  const order = orders.find((item) => item.id === orderId) ?? orders.at(-1);
+  const order = orderId ? orders.find((item) => item.id === orderId) : orders.at(-1);
+  const missingOrder = orderId && !order;
   const mode = order?.product.transport_mode ?? "ocean";
   const ModeIcon = mode === "air" ? Plane : Ship;
   const milestones: DemoOrder["nodes"] = order?.nodes ?? OCEAN_MILESTONE_TEMPLATES.map((node) => ({ ...node, confirmed_at: null, scheduled_at: null }));
@@ -110,8 +111,8 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
     <div className={styles.workspace}>
       <div className={styles.toolbar}>
         <label>订单
-          <select value={order?.id ?? ""} disabled={!order} onChange={(event) => { setOrderId(event.target.value); setError(""); }}>
-            {!order && <option value="">暂无已确认订单</option>}
+          <select value={order?.id ?? ""} disabled={!orders.length} onChange={(event) => { setOrderId(event.target.value); setError(""); }}>
+            {!order && <option value="" disabled>{orders.length ? "请选择订单" : "暂无已确认订单"}</option>}
             {orders.map((item) => <option value={item.id} key={item.id}>{item.id}</option>)}
           </select>
         </label>
@@ -144,8 +145,10 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
               <div><dt>本地订单</dt><dd>{orders.length} 票</dd></div>
             </dl>
           </div> : <div className={styles.empty}>
-            <h3>暂无已确认订单。</h3>
-            <p>在<Link className="inline-action" href="/desk">询盘工作台</Link>确认成交，或载入上方订舱演示单查看计划与凭据。</p>
+            <h3>{missingOrder ? `未找到订单 ${orderId}` : "暂无已确认订单。"}</h3>
+            {missingOrder && orders.length
+              ? <p>请从上方选择本地订单，或载入订舱演示单。</p>
+              : <p>在<Link className="inline-action" href="/desk">询盘工作台</Link>确认成交，或载入上方订舱演示单查看计划与凭据。</p>}
           </div>}
         </section>
         <section className={`panel ${styles.execution}`}>

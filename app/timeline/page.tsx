@@ -40,10 +40,11 @@ const demoReview: KnowledgeCard = {
 
 export default async function TimelinePage({ searchParams }: { searchParams: Promise<{ order?: string | string[] }> }) {
   const { order } = await searchParams;
+  const initialOrder = typeof order === "string" ? order : undefined;
   return (
     <>
       <WorkspaceHeading english="Milestones" title="履约时间线"><p>查看已确认订单的运输节点与到港复盘</p></WorkspaceHeading>
-      <OrderTimeline initialOrder={typeof order === "string" ? order : undefined} demoOrder={{ ...demoOrder, review_tags: tags }} demoReview={demoReview} />
+      <OrderTimeline key={initialOrder} initialOrder={initialOrder} demoOrder={{ ...demoOrder, review_tags: tags }} demoReview={demoReview} />
       <WorkspaceFooter />
     </>
   );
