@@ -19,18 +19,25 @@ import { RouteMap } from "./route-map";
 import styles from "./workspace.module.css";
 
 const fieldNames = {
-  transport_mode: "运输方式", pol: "起运港／机场", pod: "目的港／机场", customer: "发件人", commodity: "品名",
+  transport_mode: "运输方式", service_options: "服务选项", ocean_load: "海运装载方式",
+  pickup_location: "提货地", pol: "起运港／机场", destination_location: "目的地线索", pod: "目的港／机场",
+  customer: "发件人", commodity: "品名", stackable: "堆叠属性",
   hs6_candidates: "HS6 候选", pieces: "件数", gross_weight: "总毛重", dimensions: "单件尺寸",
   volume: "总体积", container: "箱型与箱量", chargeable_weight_kg: "计费重 CW", cargo_ready_date: "货好日",
   incoterm: "贸易条款", urgency: "时效诉求", isf_filer: "ISF 申报方", special_cargo: "特殊货属性",
-  additional_requirements: "附加要求",
+  quote_requests: "客户询价关注项", additional_requirements: "附加要求",
 } satisfies Record<Exclude<keyof InquiryAnalysis, "missing_fields" | "warnings" | "dimension_groups">, string>;
+
+const businessLabels: Record<string, string> = {
+  air: "空运", ocean: "海运", courier: "快递", fcl: "整柜（FCL）", lcl: "拼箱（LCL）",
+  transit_time: "运输时效", routing: "路线", vessel: "船舶", rate_match: "比价", space: "舱位",
+};
 
 const warningNames = {
   ambiguous_date: "货好日歧义", imperial_units: "英制单位", fcc: "FCC 无线核验",
   air_chargeable_weight: "空运计费重 1:167", battery_magnetism: "UN38.3 与磁检", isf: "ISF 10+2",
   transport_conflict: "运输方式冲突", origin_options: "多个起运机场", destination_area: "目的机场待确认",
-  packing_confirmation: "件重尺待复核", past_schedule: "拟订船期已过期",
+  packing_confirmation: "件重尺待复核", past_schedule: "拟订船期已过期", stackability_conflict: "堆叠属性待确认",
 };
 const riskNames = {
   free_mail_impersonation: "免费邮箱身份核验", reply_to_mismatch: "Reply-To 域名不同",
@@ -49,9 +56,10 @@ function emailText(sample?: InquirySample) {
 }
 
 function displayValue(value: NonNullable<InquiryAnalysis[keyof typeof fieldNames]>["value"], key: keyof typeof fieldNames) {
-  if (Array.isArray(value)) return value.join(" / ");
+  if (Array.isArray(value)) return value.map((item) => businessLabels[item] ?? item).join(" / ");
+  if (typeof value === "boolean") return value ? "可堆叠" : "不可堆叠";
   if (typeof value === "number") return key === "chargeable_weight_kg" ? `${value} kg` : String(value);
-  if (typeof value === "string") return value === "air" ? "空运" : value === "ocean" ? "海运" : value;
+  if (typeof value === "string") return Object.hasOwn(businessLabels, value) ? businessLabels[value] : value;
   if ("quantity" in value) return `${value.quantity} × ${value.unit_type}`;
   if ("amount" in value) return `${value.amount.toLocaleString("en-US")} ${value.unit}`;
   return `${value.length} × ${value.width} × ${value.height} ${value.unit}`;
@@ -98,7 +106,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
   const sample = inquiries.find((item) => item.id === sampleId);
   const analysis = result?.analysis;
   const routeNeedsConfirmation = analysis?.warnings.some(({ code }) => code === "transport_conflict" || code === "origin_options");
-  const missingContainer = analysis?.transport_mode?.value === "ocean" && !analysis.container;
+  const missingContainer = analysis?.missing_fields.includes("箱型与箱量");
   const ready = analysis && !analysis.missing_fields.includes("明确的货好日") ? analysis.cargo_ready_date?.value : undefined;
   const strategies = analysis ? deskStrategies(analysis, text, externalRoutes) : [];
   const strategyAnchors = strategies.map(({ mode }) => ({

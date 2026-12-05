@@ -54,6 +54,15 @@ const dimensions = z.object({
 });
 const container = z.object({ quantity: count, unit_type: text });
 
+export const InquiryDetailsSchema = z.object({
+  pickup_location: evidence(text.max(500)).optional(),
+  destination_location: evidence(text.max(160)).optional(),
+  stackable: evidence(z.boolean()).optional(),
+  service_options: evidence(z.array(z.enum(["air", "courier", "ocean"])).min(1)).optional(),
+  ocean_load: evidence(z.enum(["fcl", "lcl"])).optional(),
+  quote_requests: evidence(z.array(z.enum(["transit_time", "routing", "vessel", "rate_match", "space"])).min(1)).optional(),
+});
+
 const inquiryFields = z.object({
   transport_mode: evidence(TransportModeSchema),
   pol: evidence(terminalCode),
@@ -77,9 +86,10 @@ const inquiryFields = z.object({
 
 export const InquiryWarningCodeSchema = z.enum([
   "ambiguous_date", "imperial_units", "fcc", "air_chargeable_weight", "battery_magnetism", "isf",
-  "transport_conflict", "origin_options", "destination_area", "packing_confirmation", "past_schedule",
+  "transport_conflict", "origin_options", "destination_area", "packing_confirmation", "past_schedule", "stackability_conflict",
 ]);
 export const InquiryAnalysisSchema = inquiryFields.extend({
+  ...InquiryDetailsSchema.shape,
   dimension_groups: z.array(evidence(dimensions.extend({ pieces: count })).unwrap()).min(2).optional(),
   missing_fields: z.array(text),
   warnings: z.array(z.object({

@@ -3,16 +3,21 @@ import { cargoMentions } from "./inquiry-cargo";
 
 const questions = {
   "运输方式": ["Would you prefer ocean freight or air freight?", "请问您希望采用海运还是空运？"],
+  "空运或快递报价范围": ["Would you like us to quote air freight, courier service, or both?", "请确认需要空运、快递，还是两种方案都报价。"],
   "起运港／机场": ["Which origin port or airport should we use?", "请确认起运港或起飞机场。"],
   "目的港／机场": ["Which destination port or airport should we quote for?", "请确认需要报价的目的港或目的机场。"],
+  "派送地址": ["Could you share the full delivery address?", "请提供完整的派送地址。"],
   "品名": ["What is the exact product name and what is it used for?", "请提供准确品名及用途。"],
   "件数": ["How many cartons, pallets, or other packages are in the shipment?", "请提供包装种类和总件数。"],
   "总毛重及单位": ["What is the total gross weight, including packaging, in kg or lb?", "请提供含包装的总毛重，并注明 kg 或 lb。"],
   "单件尺寸及单位": ["Could you provide the length, width, and height per package in cm or in? If sizes differ, please give the count for each size.", "请提供单件长、宽、高及单位（厘米或英寸）。如有多种尺寸，请注明各尺寸的件数。"],
   "体积": ["What is the total shipment volume in CBM or cubic feet?", "请提供整票货物的总体积，并注明立方米或立方英尺。"],
+  "整柜或拼箱": ["Do you need a full container (FCL) or a less-than-container-load (LCL) service?", "请确认需要整柜（FCL）还是拼箱（LCL）。"],
   "箱型与箱量": ["What container type and quantity are required?", "请确认所需箱型与箱量。"],
   "明确的货好日": ["What is the cargo-ready date, including the year (YYYY-MM-DD)?", "请用 YYYY-MM-DD 确认货好日（含年份）。"],
   "贸易条款及交接地点": ["Which Incoterm and named place or port should we use?", "请确认贸易条款及指定交接地点或港口。"],
+  "提货地址": ["Could you share the full pickup address?", "请提供完整的提货地址。"],
+  "堆叠属性": ["Could you confirm whether the cargo can be stacked?", "请确认货物是否可堆叠。"],
   "无线、锂电池及磁性属性": ["Does the cargo have wireless functions, contain batteries, or include magnets or magnetic components?", "请确认货物是否有无线功能、含电池或含磁铁等磁性部件。"],
   "ISF 申报责任方": ["Who will be responsible for the U.S. ISF filing, and will a customs broker file it on their behalf?", "请确认美国 ISF 申报责任方及是否委托报关代理提交。"],
 } satisfies Record<string, [string, string]>;
@@ -34,6 +39,12 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   const reportedPeriod = dateEvidence && period && /^(?:early|mid|late|next)[ -]+[a-z]+\.?(?:,? \d{4})?$/i.test(period) && dateEvidence.includes(period)
     ? period : null;
   const cargo = cargoMentions(analysis.special_cargo?.value ?? "");
+  const quoteRequests = analysis.quote_requests?.value ?? [];
+  const options = analysis.service_options?.value ?? [];
+  const destination = analysis.destination_location?.value;
+  const city = destination && /^[\p{L}][\p{L} '-]{1,47}$/u.test(destination) ? destination : null;
+  const airOrCourier = options.includes("air") && options.includes("courier");
+  const air = analysis.transport_mode?.value === "air";
   const reportedBox = analysis.additional_requirements?.value
     .match(/^(?:20|40|45)\s*['’]?\s*(?:HQ|HC|GP|DC|DV|RF|RH|OT|FR)$/i)?.[0];
 
@@ -49,8 +60,32 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
         "Your inquiry mentions both ocean freight and a flight. Could you confirm which mode we should check and the required departure date?",
         "原文同时提到海运和航班。请确认希望核查的运输方式和计划发运日期。",
       ]);
+    } else if (field === "运输方式" && quoteRequests.includes("vessel")) {
+      followUps.push([
+        "Could you confirm whether you need air freight or ocean freight? If ocean, please let us know whether this is FCL or LCL.",
+        "请确认需要空运还是海运。如需海运，请注明整柜（FCL）或拼箱（LCL）。",
+      ]);
+    } else if (field === "起运港／机场" && airOrCourier) {
+      followUps.push(["For the air freight option, do you have a preferred departure airport?", "如需空运，请告知是否有指定的起飞机场。"]);
     } else if (field === "目的港／机场" && warningCodes.has("destination_area")) {
       followUps.push(["Do you have a preferred arrival airport in the New York area, such as JFK, EWR, or LGA?", "请确认纽约地区的具体到达机场，如 JFK、EWR 或 LGA。"]);
+    } else if (field === "目的港／机场" && city) {
+      followUps.push(air ? [
+        (airOrCourier ? "For air freight, do" : "Do") + " you have a preferred arrival airport in " + city + "?",
+        (airOrCourier ? "如需空运，" : "") + "请确认 " + city + " 是否有指定的到达机场。",
+      ] : [
+        "Could you confirm the exact destination listed as “" + city + "” and the port or airport to quote?",
+        "请核实“" + city + "”的具体目的地，并注明需要报价的港口或机场。",
+      ]);
+    } else if (field === "派送地址" && airOrCourier) {
+      followUps.push(["If you'd like door delivery by courier, could you share the full delivery address?", "如需快递派送到门，请提供完整的派送地址。"]);
+    } else if (field === "提货地址" && analysis.incoterm?.value === "EXW") {
+      followUps.push(["Could you share the full EXW pickup address?", "请提供 EXW 的完整提货地址。"]);
+    } else if (field === "件数" && analysis.dimensions) {
+      followUps.push([
+        "How many packages does the stated size apply to, and what is the total package count?",
+        "请确认这组尺寸对应几件，以及整票的总件数。",
+      ]);
     } else if (field === "明确的货好日" && warningCodes.has("past_schedule")) {
       followUps.push([
         "Could you send the updated cargo-ready date and your current target departure and arrival dates?",
@@ -108,7 +143,7 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   if (warningCodes.has("fcc")) {
     compliance.push(["Could you share the product model and, if applicable, the FCC ID or equipment authorization details?", "请提供产品型号及适用的 FCC ID 或设备授权信息。"]);
   }
-  if (analysis.transport_mode?.value === "air") {
+  if (air) {
     if (cargo.some(({ kind, negated }) => kind === "battery" && !negated)) {
       compliance.push(["Could you confirm the battery type, watt-hours, and how the batteries are packed, and share the UN38.3 test summary if applicable?", "请确认电池类型、瓦时数及装配方式，并提供适用的 UN38.3 测试摘要。"]);
     }
@@ -123,12 +158,31 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   const route = origin && destinations ? `${origin} → ${destinations}` : "";
   const schedule = analysis.transport_mode?.value === "air" ? "flight schedule" : analysis.transport_mode?.value === "ocean" ? "sailing schedule" : "schedule";
   const scheduleZh = analysis.transport_mode?.value === "air" ? "航班" : analysis.transport_mode?.value === "ocean" ? "船期" : "运输班期";
+  const requests: [string, string][] = [];
+  const shipmentRequests = [
+    quoteRequests.includes("transit_time") ? ["estimated transit time", "预计运输时效"] : null,
+    quoteRequests.includes("routing") ? ["routing", "运输路线"] : null,
+    quoteRequests.includes("vessel") ? ["vessel details where applicable", "适用的船舶信息"] : null,
+  ].filter((item) => item !== null);
+  if (shipmentRequests.length) requests.push([
+    "Once the shipping details are clear, we'll check the following for you: " + shipmentRequests.map(([en]) => en).join(", ") + ".",
+    "确认运输信息后，我们会为您核实" + shipmentRequests.map(([, zh]) => zh).join("、") + "。",
+  ]);
+  if (quoteRequests.includes("rate_match")) requests.push([
+    "We'll check whether we can match the rate once we verify the service and charges.",
+    "核对服务和费用范围后，我们会确认能否匹配您提到的价格。",
+  ]);
+  if (quoteRequests.includes("space")) requests.push([
+    "We'll check whether space is available by your requested date and update you after the carrier responds.",
+    "我们会核查能否在您要求的日期前落实舱位，并在承运人回复后告知您。",
+  ]);
 
   return {
     en: [
       "Hello,",
       route ? `Thank you for your freight inquiry for ${route}.` : "Thank you for your freight inquiry.",
       originOptions ? "We'll check the requested origin airports separately." : null,
+      ...requests.map(([en]) => en),
       orderedQuestions.length ? "Could you please confirm the following details so we can prepare a quotation?\n"
         + orderedQuestions.map(([question]) => `- ${question}`).join("\n") : "We'll review the shipment details and follow up with available options.",
       `Any rate, ${schedule}, and space are subject to confirmation.`,
@@ -138,6 +192,7 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
       "您好，",
       route ? `感谢您就 ${route} 发来的运输询盘。` : "感谢您发来的运输询盘。",
       originOptions ? "我们会按您提供的起运机场分别核价。" : null,
+      ...requests.map(([, zh]) => zh),
       orderedQuestions.length ? "为便于准备报价，烦请确认以下信息。\n"
         + orderedQuestions.map(([, question]) => `- ${question}`).join("\n") : "我们会核对货运资料，确认可选方案后再与您联系。",
       `价格、${scheduleZh}和舱位均以进一步确认为准。`,
