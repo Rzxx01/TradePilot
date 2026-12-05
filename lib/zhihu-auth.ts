@@ -42,10 +42,9 @@ export type ZhihuProfile = z.infer<typeof profileSchema>;
 export function zhihuAuthConfig() {
   const appId = process.env.APP_ID?.trim();
   const appKey = process.env.APP_KEY?.trim();
-  const accessSecret = process.env.ZHIHU_API_KEY?.trim();
   const redirectUri = process.env.ZHIHU_OAUTH_REDIRECT_URI?.trim();
   const sessionSecret = process.env.AUTH_SESSION_SECRET?.trim();
-  if (!appId || !appKey || !accessSecret || !redirectUri || !sessionSecret || Buffer.byteLength(sessionSecret) < 32) {
+  if (!appId || !appKey || !redirectUri || !sessionSecret || Buffer.byteLength(sessionSecret) < 32) {
     return null;
   }
 
@@ -56,7 +55,7 @@ export function zhihuAuthConfig() {
       || url.pathname !== CALLBACK_PATH
       || redirectUri !== url.origin + CALLBACK_PATH
     ) return null;
-    return { appId, appKey, accessSecret, redirectUri, origin: url.origin, sessionSecret };
+    return { appId, appKey, redirectUri, origin: url.origin, sessionSecret };
   } catch {
     return null;
   }
@@ -153,6 +152,7 @@ const profileFieldsSchema = z.object({
   name: z.string().nullish(),
   Fullname: z.string().nullish(),
   fullname: z.string().nullish(),
+  avatar_path: z.string().nullish(),
   avatar_url: z.string().nullish(),
   AvatarUrl: z.string().nullish(),
 });
@@ -193,11 +193,7 @@ export async function fetchZhihuIdentity(code: string, config: AuthConfig) {
   const profileResponse = await fetch(new URL("/user", ZHIHU_ORIGIN), {
     ...options,
     signal: AbortSignal.timeout(6000),
-    headers: {
-      Authorization: "Bearer " + config.accessSecret,
-      "X-OAuth-Token": token.data.access_token,
-      "X-Request-Timestamp": String(Math.floor(Date.now() / 1000)),
-    },
+    headers: { Authorization: "Bearer " + token.data.access_token },
   });
   if (!profileResponse.ok) return null;
 
@@ -211,7 +207,10 @@ export async function fetchZhihuIdentity(code: string, config: AuthConfig) {
   if (!name) return null;
 
   return {
-    profile: { name, avatarUrl: zhihuAvatar(source.data?.avatar_url ?? source.data?.AvatarUrl) },
+    profile: {
+      name,
+      avatarUrl: zhihuAvatar(source.data?.avatar_path ?? source.data?.avatar_url ?? source.data?.AvatarUrl),
+    },
     expiresIn: token.data.expires_in,
   };
 }
