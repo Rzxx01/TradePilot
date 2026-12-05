@@ -1,9 +1,16 @@
+import type { Metadata } from "next";
+import { WorkspaceFooter, WorkspaceHeading } from "@/components/workspace-heading";
 import { OrderTimeline } from "./order-timeline";
 import { arrivalDate } from "@/lib/desk-business";
 import { confirmOrderNode, sceneTags } from "@/lib/fulfillment";
 import { buildOceanDemoOrder } from "@/lib/rules/ocean-milestones";
 import { scenario } from "@/lib/state-machine";
 import type { KnowledgeCard } from "@/shared/schema";
+
+export const metadata: Metadata = {
+  title: "履约时间线",
+  icons: { icon: "/assets/tradepilot.png" },
+};
 
 const demoId = "A2-DEMO-06";
 const sailing = scenario.server_only;
@@ -33,13 +40,12 @@ const demoReview: KnowledgeCard = {
 
 export default async function TimelinePage({ searchParams }: { searchParams: Promise<{ order?: string | string[] }> }) {
   const { order } = await searchParams;
+  const initialOrder = typeof order === "string" ? order : undefined;
   return (
     <>
-      <header className="page-heading">
-        <h1>履约时间线</h1>
-        <p>查看已确认订单的运输节点与到港复盘</p>
-      </header>
-      <OrderTimeline initialOrder={typeof order === "string" ? order : undefined} demoOrder={{ ...demoOrder, review_tags: tags }} demoReview={demoReview} />
+      <WorkspaceHeading english="Milestones" title="履约时间线"><p>查看已确认订单的运输节点与到港复盘</p></WorkspaceHeading>
+      <OrderTimeline key={initialOrder} initialOrder={initialOrder} demoOrder={{ ...demoOrder, review_tags: tags }} demoReview={demoReview} />
+      <WorkspaceFooter />
     </>
   );
 }

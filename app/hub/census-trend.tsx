@@ -1,12 +1,13 @@
 import { Badge } from "@/components/ui";
 import { census851762 } from "@/lib/seed-data";
 import styles from "../workspace-modules.module.css";
+import hub from "./hub.module.css";
 
 type Month = (typeof census851762.months)[number];
 type Metric = "import_usd" | "yoy_pct" | "share_pct";
 const series = [
-  { name: "自中国进口", id: "china", color: "#087069" },
-  { name: "全球进口合计", id: "world", color: "#8a4e14" },
+  { name: "自中国进口", id: "china", color: "#0754ac" },
+  { name: "全球进口合计", id: "world", color: "#b6791c" },
 ] as const;
 const money = new Intl.NumberFormat("en-US");
 const axis = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
@@ -46,15 +47,17 @@ function Trend({ months, metric, label }: { months: Month[]; metric: Metric; lab
 
 export function CensusTrend() {
   const { metadata, months } = census851762;
-  return <section className="panel" aria-label="美国进口趋势">
+  return <section className={`panel ${hub.census}`} aria-label="美国进口趋势">
     <div className="panel-heading"><h2>美国进口趋势 · HS {metadata.commodity}</h2><Badge tone={months.length ? "accent" : "warning"}>
       {months.length ? "官方数据" : "待数据"}</Badge></div>
     <div className="section-body">
       {months.length === 0 ? <p className="muted">等待经核验的 Census 月度观测值。</p> : <>
-        <p className={styles.trendLegend}><span>━ 自中国进口</span><span>┄ 全球进口合计</span></p>
+        <p className={styles.trendLegend}>{series.map(s => <span key={s.id} style={{ color: s.color }}>{s.id === "china" ? "━" : "┄"} {s.name}</span>)}</p>
+        <div className={hub.plots}>
         <Trend months={months} metric="import_usd" label="进口额（USD）" />
         <Trend months={months} metric="yoy_pct" label="同比（%）" />
         <Trend months={months} metric="share_pct" label="中国占全球进口比重（%）" />
+        </div>
         <details>
           <summary>24 个月月度明细</summary>
           <div className="table-wrap" tabIndex={0} aria-label="24 个月月度明细表">

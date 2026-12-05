@@ -1,7 +1,7 @@
 .results,
 .reference {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -14,14 +14,27 @@
 
 .reference {
   border-top: 1px solid var(--line);
-  padding-top: 12px;
+  padding: 16px 0 6px;
 }
 
+.reference > .actions:first-child { justify-content: space-between; }
+.summary { line-height: 1.65; color: var(--ink); }
+.summary[data-expanded="false"] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.toggle { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--accent); font-size: 12px; font-weight: 650; }
+.toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.pitfall { background: #fff4df; border-inline-start: 3px solid #ae7722; color: #624113; padding: 7px 10px; font-size: 13px; }
+.snippet { padding: 10px 12px; background: var(--surface); border-inline-start: 3px solid #8fb2d1; }
+.snippet h4 { margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.attribution { font-size: 12px; color: var(--muted); }
+
 .reference blockquote {
-  padding: 10px 12px;
-  background: #edf5ef;
-  color: var(--teal-deep);
-  border-radius: 6px;
+  line-height: 1.6;
+  color: var(--navy);
 }
 
 .actions {

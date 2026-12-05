@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
+
+export function MainContent({ children }: { children: ReactNode }) {
+  const isHome = usePathname() === "/";
+  return <main id="main-content" tabIndex={-1} className={isHome ? "home-view" : "workspace"}>{children}</main>;
+}
 
 export function Button({
   className, variant = "primary", size = "md", type = "button", ...props
