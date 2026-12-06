@@ -145,7 +145,7 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
   );
   const tip = dockyTips[stage];
   const help = tip && <details>
-    <summary>向坞仔求助</summary>
+    <summary>向 Docky 求助</summary>
     <MascotBadge pose="scan" bubble={tip[0]} />
     <p><Link href={`/hub?card=${tip[1]}`} className="inline-action">{tip[2]}</Link></p>
   </details>;
