@@ -6,7 +6,7 @@ import { emptyUserAiConfig, getUserAiConfig, getUserAiHeaders, saveUserAiConfig,
 import { Button, Dialog, Input } from "@/components/ui";
 
 const PROVIDERS = [
-  ["DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"],
+  ["DeepSeek", "https://api.deepseek.com/v1", "deepseek-flash"],
   ["OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"],
   ["通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"],
   ["智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"],

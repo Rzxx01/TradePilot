@@ -3,6 +3,7 @@ import "server-only";
 import { lookup } from "node:dns";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
+import { Readable } from "node:stream";
 import { z } from "zod";
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com/v1";
@@ -44,6 +45,28 @@ function completionUrl(value: string, byok: boolean) {
 
 class PrivateAddressError extends Error {}
 
+async function readAiJson(body: ReadableStream<Uint8Array> | null): Promise<unknown> {
+  if (!body) throw new SyntaxError("AI response is empty");
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let content = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return JSON.parse(content + decoder.decode());
+      bytes += value.byteLength;
+      if (bytes > 256 * 1024) {
+        await reader.cancel();
+        throw new Error("AI response too large");
+      }
+      content += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function requestPublicJson(url: URL, headers: Record<string, string>, body: string, signal: AbortSignal) {
   return new Promise<{ status: number; payload?: unknown }>((resolve, reject) => {
     // Validate the address used by the socket. The HTTPS client does not follow redirects.
@@ -69,13 +92,8 @@ function requestPublicJson(url: URL, headers: Record<string, string>, body: stri
         return;
       }
       try {
-        upstream.setEncoding("utf8");
-        let content = "";
-        for await (const chunk of upstream) {
-          content += chunk;
-          if (content.length > 256_000) throw new Error("AI response too large");
-        }
-        resolve({ status, payload: JSON.parse(content) });
+        const body = Readable.toWeb(upstream) as ReadableStream<Uint8Array>;
+        resolve({ status, payload: await readAiJson(body) });
       } catch (error) {
         reject(error);
       }
@@ -154,7 +172,8 @@ export async function callAiJson({
       result = await requestPublicJson(endpoint, headers, body, signal);
     } else {
       const response = await fetch(endpoint.toString(), { method: "POST", headers, body, signal, cache: "no-store", redirect: "error" });
-      result = { status: response.status, payload: response.ok ? await response.json() : undefined };
+      if (!response.ok) await response.body?.cancel();
+      result = { status: response.status, payload: response.ok ? await readAiJson(response.body) : undefined };
     }
     if (result.status < 200 || result.status >= 300) return fail(`AI 服务返回 HTTP ${result.status}。`);
     const parsed = responseSchema.safeParse(result.payload);

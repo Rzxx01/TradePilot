@@ -409,3 +409,35 @@ test("M4 model timeout, invalid output and ungrounded candidates return the same
     assert.deepEqual(await postInquiry(moldsInquiry), local);
   }
 });
+
+test("M4 insights cannot turn a general quote request into cargo figures", async (t) => {
+  const text = "Please quote air freight from SZX to DXB.";
+  process.env.OPENAI_API_KEY = "";
+  const local = await postInquiry(text);
+  t.mock.method(globalThis, "fetch", async () => Response.json({ choices: [{ message: { content: JSON.stringify({
+    gross_weight: { value: { amount: 999, unit: "kg" }, evidence_text: text },
+    draft_en: "Thank you for asking about the 999 kg shipment.",
+    draft_zh: "感谢咨询这票 999 kg 的货物。",
+    ai_insights: {
+      score: 20, dimensions: { completeness: 5, timing: 5, intent: 5, compliance: 5 },
+      profile_label: "询价", strategy_tip: "补齐箱规", customer_questions: [],
+    },
+  }) } }] }));
+  process.env.OPENAI_API_KEY = "fixture-deepseek-key";
+  const live = await postInquiry(text);
+  assert.equal(live.mode, "live");
+  assert.equal(live.analysis.gross_weight, null);
+  assert.equal(live.analysis.chargeable_weight_kg, null);
+  assert.deepEqual(live.draft, local.draft);
+});
+
+test("M4 rejects upstream JSON above the byte limit even with multibyte text", async (t) => {
+  process.env.OPENAI_API_KEY = "";
+  const local = await postInquiry(moldsInquiry);
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    padding: "货".repeat(90_000),
+    choices: [{ message: { content: '{"reply_priority":"shipment"}' } }],
+  }));
+  process.env.OPENAI_API_KEY = "fixture-deepseek-key";
+  assert.deepEqual(await postInquiry(moldsInquiry), local);
+});
