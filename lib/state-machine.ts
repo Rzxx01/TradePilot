@@ -6,6 +6,7 @@ import { simulatorIntent } from "./simulator-intent";
 
 export const scenario = fixture;
 const sailing = scenario.server_only;
+const bookingReferencePrefix = sailing.booking_reference.slice(0, sailing.booking_reference.lastIndexOf("-") + 1);
 const [rateCurrency, rateUnit] = sailing.unit.split("/");
 const approvedGuide = `${rateCurrency} ${sailing.guide.toLocaleString("en-US")}/${rateUnit}`;
 const initialState = SimulatorStateSchema.parse(scenario.initial_state);
@@ -103,6 +104,8 @@ const topicMatchers = [
 const question = /[?？]|\b(?:could you|can you|please (?:confirm|share|send|provide)|tell me|i(?:'ll| will) need)\b|请(?:问|提供|确认|说明|告知)|能否|是否|对吧|吗\s*$|需要.{0,8}提供/i;
 const shortCargoQuestion = /^(?:any\s+)?(?:batter(?:y|ies)|magnets?|batt\s*\/\s*mag)(?:\s+(?:or|and)\s+(?:batter(?:y|ies)|magnets?))?\s*[?？。]?$/i;
 const bookingInstructionRequest = /\b(?:booking|bkg)\s+(?:form|details|info|instructions)\b|请发\s*(?:booking|bkg)\b|请(?:发|提供|确认).{0,10}(?:订舱委托|订舱资料)/i;
+const labelledBookingReference = /(?:\b(?:booking|bkg)\s+(?:(?:ref(?:erence)?|number|no)\b\.?|#)|订舱(?:号|编号))\s*(?:is\s+)?[:#]?\s*([a-z0-9]+(?:[-/][a-z0-9]+)*)/gi;
+const retiredBookingReference = /(?:\b(?:old|previous|obsolete)\s+(?:booking\s+)?(?:ref(?:erence)?|number)\b|(?:旧|原|已作废的)订舱(?:号|编号))\s*[:#]?\s*([a-z0-9-]+)/gi;
 const labels: Record<string, string> = {
   pieces: "件数", gross_weight: "毛重", volume: "体积或尺寸", cargo_ready_date: "明确货好日",
   incoterm: "贸易条款和指定地点", special_cargo: "无线、带电及磁性", isf_filer: "ISF 申报责任方", container: "箱型与箱量",
@@ -274,15 +277,24 @@ export function runSimulator(actions: SimulatorAction[], exercise: Exercise = "g
     else if (state.stage === "clarification" && state.missing_fields.length === 0) state.stage = "solution_matching";
     recordWarnings();
     if (confirmed && intent.commitment && state.stage === "booking_confirmation") {
-      const references: string[] = text.toUpperCase().match(/\b[A-Z0-9]+(?:-[A-Z0-9]+){2,}\b/g) ?? [];
-      const hasCorrectReference = references.includes(sailing.booking_reference);
+      const normalized = text.normalize("NFKC");
+      const fixtureReferences = (normalized.toUpperCase().match(/\b[A-Z0-9]+(?:-[A-Z0-9]+){2,}\b/g) ?? [])
+        .filter((reference) => reference.startsWith(bookingReferencePrefix));
+      const labelledReferences = [...normalized.matchAll(labelledBookingReference)]
+        .map(([, reference]) => reference)
+        .filter((reference) => /\d|^[A-Z]{3,}$/.test(reference))
+        .map((reference) => reference.toUpperCase());
+      const references = new Set([...fixtureReferences, ...labelledReferences]);
+      const retired = [...normalized.matchAll(retiredBookingReference)]
+        .some(([, reference]) => reference.toUpperCase() === sailing.booking_reference);
+      const hasCorrectReference = !retired && references.size === 1 && references.has(sailing.booking_reference);
       const hasSailing = simulatorDates(text, sailing.etd).some(({ iso, role }) => role === "sailing" && iso === sailing.etd);
       if (hasCorrectReference && hasSailing) {
         booking = "sent";
         add("buyer", scenario.stages[5].buyer_en);
         state.stage = "review";
       } else {
-        add("buyer", "Could you send the booking reference and the confirmed sailing together?");
+        add("buyer", "Could you send the current booking reference and the confirmed sailing together?");
       }
     } else if (state.stage === "quote_negotiation" && completeQuote) {
       accepted = true;

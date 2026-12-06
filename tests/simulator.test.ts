@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
+import { createJiti } from "jiti";
 import { insertEnglishSnippet } from "../lib/desk-draft";
 import { cards, zhihuAnchors, zhihuCache } from "../lib/seed-data";
 import { readSimulatorCases, runSimulatorCase } from "../lib/simulator-cases";
@@ -219,6 +221,8 @@ test("everyday freight replies retain the distinction between estimates, firm ra
     "Yep, I've got you a slot on that sailing.",
   ]) assert.equal(evaluateSimulatorTurn(text, unverified, []).blocked?.code, "unconfirmed_space_or_schedule", text);
   for (const text of [
+    "I got your request for a slot. I'll check with the carrier.",
+    "We've got your booking request and will check availability.",
     "Space is still pending. I'll let you know once the carrier confirms.",
     "I cannot confirm your booking until the carrier sends written confirmation.",
     "We can confirm the booking after the carrier issues its written confirmation.",
@@ -262,7 +266,64 @@ test("booking needs customer instructions, a written carrier receipt, and a matc
   assert.equal(runSimulator([...confirmed, missingRef]).booking, "confirmed");
   assert.equal(runSimulator([...confirmed, send("Booking A2-DEMO-99 is confirmed for the Dec 6 sailing.")]).booking, "confirmed");
   assert.equal(runSimulator([...confirmed, send("Booking A2-DEMO-06 is confirmed.")]).booking, "confirmed");
-  assert.equal(runSimulator([...confirmed, send("Booking A2-DEMO-06 is confirmed for the Dec 6 sailing.")]).booking, "sent");
+  for (const text of [
+    "Booking A2-DEMO-99 is confirmed for the Dec 6 sailing. Disregard the old reference A2-DEMO-06.",
+    "Booking A2-DEMO-06 is confirmed for the Dec 6 sailing. Use the new booking reference A2-DEMO-99 instead.",
+    "Booking A2-DEMO-06 is confirmed for the Dec 6 sailing. Use booking ref BK12345 instead.",
+    "Your booking is confirmed for the Dec 6 sailing. Please disregard the old booking reference A2-DEMO-06.",
+  ]) {
+    const run = runSimulator([...confirmed, send(text)]);
+    assert.equal(run.booking, "confirmed", text);
+    assert.equal(run.state.stage, "booking_confirmation", text);
+    assert.match(run.turns.at(-1)?.text ?? "", /current booking reference/);
+  }
+  for (const text of [
+    "Booking A2-DEMO-06 is confirmed for the Dec 6 sailing.",
+    "Your booking is confirmed for the 2026-12-06 sailing. Booking ref A2-DEMO-06.",
+    "Booking A2-DEMO-06 is confirmed for the Dec 6 sailing. Booking ref A2-DEMO-06.",
+  ]) assert.equal(runSimulator([...confirmed, send(text)]).booking, "sent", text);
+});
+
+test("AI review keeps a safe rewrite and discards assertions of unconfirmed space", async (t) => {
+  for (const [key, value] of Object.entries({
+    OPENAI_API_KEY: "synthetic-simulator-test-key",
+    OPENAI_BASE_URL: "https://simulator-test.example/v1",
+  })) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  const jiti = createJiti(import.meta.url, {
+    tsconfigPaths: true,
+    alias: { "server-only": createRequire(import.meta.url).resolve("server-only") },
+  });
+  const { POST } = await jiti.import<typeof import("../app/api/simulator/route")>("../app/api/simulator/route");
+  const safe = "I'll check whether we can get space on this sailing.";
+  const actions = [send("This sailing is only a fallback. I'll check space with the carrier."), finish];
+  let unsupported = "";
+  t.mock.method(globalThis, "fetch", async () => Response.json({ choices: [{ message: { content: JSON.stringify({
+    highlights: ["核实船期", "确认费用", "保留备选"],
+    checklist: ["核对书面回执"],
+    examples: [{ ref: "T2", rewrite: unsupported }, { ref: "T2", rewrite: safe }],
+  }) } }] }));
+
+  for (unsupported of [
+    "Space is available on this sailing.",
+    "We have space available on this sailing.",
+    "We have an available slot on this sailing.",
+  ]) {
+    const response = await POST(new Request("http://localhost/api/simulator", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Real-IP": "192.0.2.18" },
+      body: JSON.stringify({ exercise: "guide", actions, coach: "review" }),
+    }));
+    const result = await response.json();
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.coaching.examples.map(({ rewrite }: { rewrite: string }) => rewrite), [safe], unsupported);
+  }
 });
 
 test("ending a blank simulator session reports no answer and no earned score", () => {

@@ -24,7 +24,7 @@ const safeRewrite = (text: string) => safeCustomerText(text, "")
   && !/[\d$€£¥]|https?:/i.test(text);
 const preservesSailingStatus = (rewrite: string, original: string) => {
   const earlier = /\b(?:earlier|sooner)\b/i;
-  const available = /\b(?:sailing|space|slot)\s+(?:is|are)\s+(?:now\s+)?available\b/i;
+  const available = /\b(?:(?:sailings?|space|slots?)\s+(?:is|are)\s+(?:now\s+)?available|(?:have|has)\s+(?:(?:an?|some)\s+)?(?:(?:sailings?|space|slots?)\s+(?:now\s+)?available|(?:available|open)\s+(?:sailings?|space|slots?)))\b/i;
   return (!earlier.test(rewrite) || earlier.test(original))
     && (!available.test(rewrite) || available.test(original))
     && (!simulatorIntent(rewrite).commitment || simulatorIntent(original).commitment);

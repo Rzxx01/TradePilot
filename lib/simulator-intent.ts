@@ -2,7 +2,7 @@ const conditional = /\b(?:indicative|estimate|ballpark|roughly|non.binding|subje
 const quotedPrice = /\b(?:rate|price|freight|at cost|quote)\b|(?:运价|费率|成本价|报价|首单试走|每柜|每\s*40HQ)/i;
 const firm = /\b(?:final|firm|set the rate|book at this rate|carry over)\b|(?:最终|实价|就定|按此报价|可以按这个价格订舱)/i;
 const carrierPromise = /\b(?:space (?:is |has been )?(?:100% )?(?:locked|guaranteed|confirmed|secured)|(?:booking(?:\s+[a-z]+[a-z0-9-]*\d[a-z0-9-]*)?|date|sailing) (?:is |has been )?(?:locked|confirmed|guaranteed)|guarantee (?:your|the|this)|lock (?:the |your |this )?(?:[a-z]+\s+\d{1,2}\s+)?(?:space|sailing|booking)|(?:your|our) cargo will sail)\b|(?:锁好|锁死|锁舱|锁柜|锁定.{0,15}(?:船期|航次|舱位)|确认订舱|订舱已确认|一定赶上|保证.{0,15}(?:船|舱|航班))/i;
-const conversationalPromise = /\b(?:(?:i|we)(?:'ve| have)? (?:secured|got|booked|reserved|locked in)\b[^.;!?]{0,38}\b(?:slot|space|booking)|carrier (?:has )?(?:allocated|secured|reserved|booked)\b[^.;!?]{0,38}\b(?:slot|space|booking)|(?:your|the) slot (?:is |has been )?(?:secured|reserved|booked|confirmed))\b|(?:舱位)?已(?:经)?(?:给[你您])?(?:留好|订好|预留好)(?:了)?|(?:给[你您])?(?:留好|订好)舱位/i;
+const conversationalPromise = /\b(?:(?:i|we)(?:'ve| have)? (?:(?:secured|booked|reserved|locked in)\b[^.;!?]{0,38}\b(?:slot|space|booking)|got (?:(?:you|us) )?(?:(?:a|the|your|our) )?(?:confirmed )?(?:slot|space))|carrier (?:has )?(?:allocated|secured|reserved|booked)\b[^.;!?]{0,38}\b(?:slot|space|booking)|(?:your|the) slot (?:is |has been )?(?:secured|reserved|booked|confirmed))\b|(?:舱位)?已(?:经)?(?:给[你您])?(?:留好|订好|预留好)(?:了)?|(?:给[你您])?(?:留好|订好)舱位/i;
 const internalTerms = /\b(?:at cost|cost floor|internal cost|supervisor approv(?:al|ed))\b|(?:成本价|内部底价|内部成本|主管已批|特批记录)/i;
 
 const amount = /\d+(?:,\d{3})*(?:\.\d+)?/;
