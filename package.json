@@ -7,7 +7,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --conditions=react-server --import jiti/register --test tests/inquiry-a1.test.ts tests/inquiry-cargo.test.ts tests/simulator.test.ts tests/m3-business.test.ts tests/zhihu-oauth.test.ts"
+    "test": "node --conditions=react-server --import jiti/register --test tests/inquiry-a1.test.ts tests/inquiry-cargo.test.ts tests/simulator.test.ts tests/m3-business.test.ts tests/zhihu-oauth.test.ts tests/attachments.test.ts"
   },
   "engines": { "node": ">=20.9.0" },
   "dependencies": {
@@ -16,6 +16,7 @@
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
     "server-only": "^0.0.1",
+    "unpdf": "^2.2.3",
     "zod": "^4.1.13"
   },
   "devDependencies": {

@@ -3,9 +3,13 @@ import type { RunMode } from "./run-mode";
 import type { InquiryAnalysis, RiskCheck } from "../shared/schema";
 import type { FirstShipmentApproval } from "./desk-business";
 import type { AiInsights, ReplyTone } from "./llm";
+import type { AttachmentResult } from "./attachment-extract";
 
 export type ReplyDraft = ReturnType<typeof draftInquiryReply>;
-export type AnalysisResult = { mode: RunMode; analysis: InquiryAnalysis; risk: RiskCheck; draft: ReplyDraft; ai_insights?: AiInsights | null };
+export type AnalysisResult = {
+  mode: RunMode; analysis: InquiryAnalysis; risk: RiskCheck; draft: ReplyDraft;
+  ai_insights?: AiInsights | null; attachment_results?: AttachmentResult[];
+};
 type DeskSession = {
   sampleId: string; text: string; result: AnalysisResult | null; draft: ReplyDraft | null;
   inquiryId?: string; approvals?: FirstShipmentApproval[]; tone?: ReplyTone;

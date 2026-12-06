@@ -72,7 +72,8 @@ const destinationStop = /[;.!?\r\n]|\s+(?:via|for|from|by|with|on|using|as|and p
 const exwRoute = /\bEXW\b[^\r\n→]{1,120}?(?:→|->)[ \t]*/i;
 const incompleteAddress = /\b(?:detailed|full|street) (?:pickup )?address (?:omitted|withheld|to follow)\b|(?:详细地址|详细门牌|门牌号?)[^）)]{0,8}(?:略|待确认)|\[[^\]\r\n]*\bredacted\b[^\]\r\n]*\]/i;
 const doorToDoor = /\bdoor[ -]+to[ -]+door\b|门到门/i;
-const sectionHeading = /^[ \t]*(?:[-–—]{2,}[ \t]*)?(customer email|客户邮件|packing list|箱单|important notice|重要声明)(?:[ \t]*[（(][^)）\r\n]*[)）])?[ \t]*(?:[-–—]{2,}[ \t]*)?(?:[:：][ \t]*|(?=\r?$))/gim;
+const sectionHeading = /^[ \t]*(?:(?:[-–—]{2,}[ \t]*)?(customer email|客户邮件|packing list|箱单|important notice|重要声明)(?:[ \t]*[（(][^)）\r\n]*[)）])?[ \t]*(?:[-–—]{2,}[ \t]*)?(?:[:：][ \t]*|(?=\r?$))|---[ \t]*(attachment|附件)[:：][^\r\n]*?---[ \t]*(?=\r?$))/gim;
+const appendixHeading = /^(?:packing list|箱单|important notice|重要声明|attachment|附件)$/i;
 const stackPattern = /\b(?:can(?:not|['’]t) be stacked|can be stacked|not to be stacked|(?:non[- ]?|not[ \t]+|no[ \t]+)?stackable(?:[ \t]*[:=][ \t]*(?:yes|no)\b)?|do not stack|no stacking)\b|(?:不可|不能|可)堆叠/gi;
 const negativeStack = /^(?:can(?:not|['’]t)|non|no\b|not\b|do not|不可|不能)/i;
 const servicePatterns = { air: airRequest, courier: courierRequest, ocean: oceanRequest };
@@ -107,7 +108,7 @@ function matchingOptions<Key extends string>(text: string, patterns: Record<Key,
 }
 
 function quoteRequestText(text: string) {
-  const appendix = [...text.matchAll(sectionHeading)].find(([, label]) => /^(?:packing list|箱单|important notice|重要声明)$/i.test(label));
+  const appendix = [...text.matchAll(sectionHeading)].find(([, label, attachment]) => appendixHeading.test(label ?? attachment));
   return appendix ? text.slice(0, appendix.index) : text;
 }
 
@@ -238,10 +239,10 @@ function destinations(text: string, terminals: Terminals) {
 
 function transportConflict(body: string) {
   const headings = [...body.matchAll(sectionHeading)];
-  const sections = headings.map((head, index) => ({ label: head[1], start: head.index, end: headings[index + 1]?.index ?? body.length,
+  const sections = headings.map((head, index) => ({ label: head[1] ?? head[2], start: head.index, end: headings[index + 1]?.index ?? body.length,
     content: body.slice(head.index + head[0].length, headings[index + 1]?.index ?? body.length) }));
   const message = sections.find(({ label }) => /^(?:customer email|客户邮件)$/i.test(label));
-  const packing = sections.find(({ label, content }) => /^(?:packing list|箱单)$/i.test(label) && oceanRequest.test(content));
+  const packing = sections.find(({ label, content }) => /^(?:packing list|箱单|attachment|附件)$/i.test(label) && oceanRequest.test(content));
   if (packing) {
     const request = quoteRequestText(message?.content ?? body.slice(0, packing.start));
     if (airRequest.test(request) || courierRequest.test(request)) {
@@ -310,7 +311,9 @@ function reportedWeight(text: string) {
 }
 const reportedVolume = (text: string) => fromMatch(shipmentTotal(text, "volume"),
   (m) => ({ amount: toNumber(m[1]), unit: /^(?:cbm|m)/i.test(m[2]) ? "cbm" as const : "cft" as const }));
-export const shipmentText = (input: InquiryInput) => [input.subject, input.body].filter(Boolean).join("\n");
+export const shipmentText = (input: InquiryInput) => [input.subject, input.body
+  .replace(/^--- Attachment: [^\r\n]* ---$/gm, "--- Attachment: ---")
+  .replace(/^\[附件: [^\r\n]* · 第 \d+ 页\]$/gm, "")].filter(Boolean).join("\n");
 
 function dimensionsFromMatch(match: RegExpExecArray) {
   const units = [match[2], match[4], match[6]].map((unit?: string) => {
