@@ -2,14 +2,16 @@
 
 const configKey = "tradepilot.user_llm_config";
 const configEvent = "tradepilot:user-ai-config";
-export type UserAiConfig = { baseUrl: string; model: string; apiKey: string };
-export const emptyUserAiConfig: UserAiConfig = { baseUrl: "", model: "", apiKey: "" };
+export type UserAiConfig = { baseUrl: string; model: string; apiKey: string; visionModel?: string };
+export const emptyUserAiConfig: UserAiConfig = { baseUrl: "", model: "", apiKey: "", visionModel: "" };
 
 export function getUserAiConfig(): UserAiConfig {
   if (typeof window === "undefined") return emptyUserAiConfig;
   try {
     const value = JSON.parse(localStorage.getItem(configKey) || "null");
-    if (typeof value?.baseUrl === "string" && typeof value?.model === "string" && typeof value?.apiKey === "string") return value;
+    if (typeof value?.baseUrl === "string" && typeof value?.model === "string" && typeof value?.apiKey === "string") {
+      return { ...value, visionModel: typeof value.visionModel === "string" ? value.visionModel : "" };
+    }
   } catch {}
   return emptyUserAiConfig;
 }
@@ -27,6 +29,7 @@ export function getUserAiHeaders(config = getUserAiConfig()): Record<string, str
     "X-User-LLM-Key": key,
     ...(config.baseUrl.trim() && { "X-User-LLM-Base-URL": config.baseUrl.trim() }),
     ...(config.model.trim() && { "X-User-LLM-Model": config.model.trim() }),
+    ...(config.visionModel?.trim() && { "X-User-LLM-Vision-Model": config.visionModel.trim() }),
   };
 }
 

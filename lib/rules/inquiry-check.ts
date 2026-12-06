@@ -74,6 +74,8 @@ const serviceDestination = /\b(?:air|ocean|sea)(?:[ \t-]+(?:freight|rates?|shipm
 const incompleteAddress = /\b(?:detailed|full|street) (?:pickup )?address (?:omitted|withheld|to follow)\b|(?:详细地址|详细门牌|门牌号?)[^）)]{0,8}(?:略|待确认)|\[[^\]\r\n]*\bredacted\b[^\]\r\n]*\]/i;
 const doorToDoor = /\bdoor[ -]+to[ -]+door\b|门到门/i;
 const sectionHeading = /^[ \t]*(?:(?:[-–—]{2,}|attachment[ \t]+extract[ \t]*[-–—:])[ \t]*)?(?:同[ \t]*PO[ \t]*|commercial[ \t]+)?(customer email|客户邮件|packing list|箱单|important notice|重要声明|(?:sea[ \t]+)?transport report|MSDS|SDS)(?:[ \t]*[（(][^)）\r\n]*[)）])?[ \t]*(?:[-–—]{2,}[ \t]*)?(?:[:：][ \t]*|(?=\r?$))/gim;
+const attachmentHeading = /^[ \t]*---[ \t]*(?:attachment|附件)[:：][^\r\n]*?---[ \t]*(?=\r?$)/gim;
+const attachmentPageLabel = /^\[附件[:：] [^\r\n]* · 第 \d+ 页\]\r?$/gm;
 const packingHeading = /^(?:packing list|箱单)$/i;
 const mailHeading = /^(?:customer email|客户邮件)$/i;
 const historyHeading = /^[ \t]*(?:[-–—]{2,}[ \t]*(?:original message\b|forwarded message\b|原始邮件)[^\r\n]*|On [^\r\n]{1,150} wrote:|>)/im;
@@ -119,26 +121,38 @@ function orderIds(text: string) {
 
 function inquirySources(input: InquiryInput) {
   // shortcut: recognizes explicit current-mail and reply headings in the verified text fixtures.
-  const history = input.body.match(historyHeading);
-  const currentBody = history && input.body.slice(0, history.index).trim() ? input.body.slice(0, history.index) : input.body;
-  const quoted = history && currentBody !== input.body ? input.body.slice(history.index! + history[0].length) : "";
+  const attachments = [...input.body.matchAll(attachmentHeading)].map((head, index, matches) => ({
+    label: "attachment", start: head.index, contentStart: head.index + head[0].length,
+    end: matches[index + 1]?.index ?? input.body.length,
+  }));
+  const enteredBody = input.body.slice(0, attachments[0]?.start ?? input.body.length);
+  const attachedMail = enteredBody.trim() ? undefined : attachments.shift();
+  const bodyStart = attachedMail?.contentStart ?? 0;
+  const body = attachedMail ? input.body.slice(bodyStart, attachedMail.end) : enteredBody;
+  const history = body.match(historyHeading);
+  const currentBody = history && body.slice(0, history.index).trim() ? body.slice(0, history.index) : body;
+  const quoted = history && currentBody !== body ? body.slice(history.index! + history[0].length) : "";
   const headings = [...currentBody.matchAll(sectionHeading)];
   const sections = headings.map((head, index) => {
     const end = headings[index + 1]?.index ?? currentBody.length;
-    return { label: head[1], start: head.index, end, text: currentBody.slice(head.index, end) };
+    return { label: head[1], start: bodyStart + head.index, end: bodyStart + end, text: currentBody.slice(head.index, end) };
   });
   const mail = sections.find(({ label }) => mailHeading.test(label));
-  const current = mail?.text ?? currentBody.slice(0, sections[0]?.start ?? currentBody.length);
+  const currentStart = mail?.start ?? bodyStart;
+  const currentEnd = mail?.end ?? sections[0]?.start ?? bodyStart + currentBody.length;
+  const current = input.body.slice(currentStart, currentEnd).replace(attachmentPageLabel, "");
   const subject = input.subject ?? "";
   const currentOrders = orderIds(current);
   const requestedOrders = currentOrders.length ? currentOrders : orderIds(subject);
-  const packing = sections.filter(({ label, text }) => {
-    if (!packingHeading.test(label)) return false;
+  const attachedText = attachments.map(({ label, start, end, contentStart }) => ({ label, start, end,
+    text: input.body.slice(contentStart, end).replace(attachmentPageLabel, ""),
+  }));
+  const packing = [...sections.filter(({ label }) => packingHeading.test(label)), ...attachedText].filter(({ text }) => {
     const listed = orderIds(text);
     return !requestedOrders.length || !listed.length || listed.some((id) => requestedOrders.includes(id));
   });
   const amended = amendment.test(current);
-  const shipment = [current, ...(!amended ? packing.map(({ text }) => text) : [])].join("");
+  const shipment = [current, ...(!amended ? packing.map(({ text }) => text.replace(attachmentPageLabel, "")) : [])].join("\n");
   const carry = current.split(/[.!?;\r\n。；]+/).filter((line) =>
     /\b(?:still appl(?:y|ies)|unchanged|as per (?:the )?(?:original|previous|earlier))\b|不变|沿用/i.test(line)
       && !/\b(?:except|not|no longer)\b|不再/i.test(line)).join("\n");
@@ -151,7 +165,8 @@ function inquirySources(input: InquiryInput) {
   const inheritedPickup = /\b(?:pick[- ]?up|collection) (?:address|place|location|point)\b|(?:提货|揽收)(?:地址|地|点)/i.test(carry)
     ? pickupLocation(previousMail) : null;
   const inheritedDestination = /\bdestination\b|目的(?:地|城市|地址)/i.test(carry) ? destinationLocation(previousMail) : null;
-  return { current, currentBody, mail, packing, subject, shipment, amended, inheritedReadyDate, inheritedPickup, inheritedDestination };
+  return { current, rawBody: input.body, currentStart, currentEnd, packing, subject, shipment, amended,
+    inheritedReadyDate, inheritedPickup, inheritedDestination };
 }
 
 function requestText({ subject, current }: ReturnType<typeof inquirySources>) {
@@ -294,14 +309,13 @@ function destinations(text: string, terminals: Terminals) {
   return distinct.length ? evidence(distinct.map(({ code }) => code), text.slice(distinct[0].start, distinct.at(-1)?.end)) : null;
 }
 
-function transportConflict({ current, currentBody, mail, packing }: ReturnType<typeof inquirySources>) {
+function transportConflict({ current, rawBody, currentStart, currentEnd, packing }: ReturnType<typeof inquirySources>) {
   const asksAir = airRequest.test(current) || courierRequest.test(current);
   const asksOcean = oceanRequest.test(current);
   const conflicting = packing.find(({ text }) => asksAir && !asksOcean && oceanRequest.test(text)
     || asksOcean && !asksAir && airRequest.test(text));
   if (conflicting) {
-    return currentBody.slice(Math.min(mail?.start ?? 0, conflicting.start),
-      Math.max(mail?.end ?? 0, conflicting.end)).trim();
+    return rawBody.slice(Math.min(currentStart, conflicting.start), Math.max(currentEnd, conflicting.end)).trim();
   }
   const declared = current.match(/\b(?:marked|listed|labell?ed|classified)\s+as\s+((?:ocean(?:\s+FCL)?|sea\s+freight|FCL|LCL)|air(?:\s*freight)?)\b/i);
   if (!declared) return null;
@@ -735,7 +749,7 @@ export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
   const isf_filer = textEvidence(text.match(/\b(?:our (?:US )?(?:customs )?broker|(?:the )?importer|we)\s+(?:will\s+)?(?:file|handle|submit|take care of)\s+(?:the\s+)?ISF(?:\s*10\s*\+\s*2)?/i));
   const additional_requirements = textEvidence(text.match(/\b(?:all[- ]in(?: rate| quote)?|(?:other|another|competing)\s+(?:forwarder|broker)\b[^.\r\n;]{0,110}|target(?:\s+(?:rate|budget))?\s+(?:is\s+)?(?:USD\s*|\$)[\d.,]+|please\s+beat\b[^.\r\n;]{0,70}|BCO arrangement)\b/i)
     ?? (ocean && !box ? text.match(containerType) : null));
-  const customer = input.from ? evidence(input.from, input.from) : textEvidence(input.body.match(/^From:[ \t]*(.+)$/im));
+  const customer = input.from ? evidence(input.from, input.from) : textEvidence(current.match(/^From:[ \t]*(.+)$/im));
 
   return completeInquiry(input, {
     transport_mode, pol, pod, customer, commodity, hs6_candidates, pieces, gross_weight, dimensions: null, volume, container,

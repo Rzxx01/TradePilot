@@ -1,0 +1,156 @@
+import "server-only";
+
+import { getDocumentProxy } from "unpdf";
+import { callAiVisionText } from "./ai-client";
+
+const MAX_FILES = 3;
+const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+const MAX_BINARY_BYTES = 5 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
+const MAX_TEXT_CHARS = 12_000;
+
+export type AttachmentKind = "txt" | "eml" | "pdf" | "png" | "jpg" | "jpeg" | "webp" | "unknown";
+export type AttachmentStatus = "parsed" | "partial" | "needs_manual_text" | "rejected";
+export type AttachmentResult = {
+  name: string;
+  kind: AttachmentKind;
+  status: AttachmentStatus;
+  pages?: number;
+  extracted_chars: number;
+  source: "text" | "pdf" | "byok" | "server" | "manual" | "none";
+  extracted_preview?: string;
+  note?: string;
+};
+
+export class AttachmentValidationError extends Error {}
+
+type Extracted = { result: AttachmentResult; text: string };
+
+function kindFor(name: string): AttachmentKind {
+  const extension = name.toLowerCase().split(".").at(-1);
+  return extension && ["txt", "eml", "pdf", "png", "jpg", "jpeg", "webp"].includes(extension)
+    ? extension as AttachmentKind : "unknown";
+}
+
+function safeName(name: string) {
+  return name.normalize("NFKC").replace(/[^\w.()\-\u4e00-\u9fff ]/g, "_").slice(0, 120) || "attachment";
+}
+
+function preview(text: string) {
+  return text.replace(/\s+/g, " ").trim().slice(0, 600);
+}
+
+function textBytes(bytes: Buffer) {
+  if (bytes.includes(0)) throw new AttachmentValidationError("文本附件含有无效的 NUL 字节。");
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
+  } catch {
+    throw new AttachmentValidationError("文本附件不是合法的 UTF-8。");
+  }
+}
+
+function hasPrefix(bytes: Uint8Array, prefix: number[]) {
+  return prefix.every((value, index) => bytes[index] === value);
+}
+
+function validMime(kind: AttachmentKind, mime: string) {
+  if (!mime || mime === "application/octet-stream") return true;
+  if (kind === "txt") return mime === "text/plain";
+  if (kind === "eml") return mime === "message/rfc822" || mime === "text/plain";
+  if (kind === "pdf") return mime === "application/pdf";
+  if (kind === "png") return mime === "image/png";
+  if (kind === "jpg" || kind === "jpeg") return mime === "image/jpeg";
+  return kind === "webp" && mime === "image/webp";
+}
+
+function validMagic(kind: AttachmentKind, bytes: Buffer) {
+  if (kind === "pdf") return hasPrefix(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d]);
+  if (kind === "png") return hasPrefix(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (kind === "jpg" || kind === "jpeg") return hasPrefix(bytes, [0xff, 0xd8, 0xff]);
+  return kind === "webp" && hasPrefix(bytes, [0x52, 0x49, 0x46, 0x46])
+    && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+}
+
+async function extractPdf(bytes: Buffer, name: string): Promise<Extracted> {
+  const document = await getDocumentProxy(bytes, { verbosity: 0, useWasm: false });
+  const totalPages = document.numPages;
+  const pageCount = Math.min(totalPages, 8);
+  const pages: string[] = [];
+  try {
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
+      const page = await document.getPage(pageNumber);
+      const content = await page.getTextContent();
+      let text = "";
+      for (const item of content.items) {
+        if ("str" in item) text += item.str + (item.hasEOL ? "\n" : "");
+        if (text.length >= MAX_TEXT_CHARS) break;
+      }
+      pages.push(text.slice(0, MAX_TEXT_CHARS).trim());
+    }
+  } finally {
+    await document.loadingTask.destroy();
+  }
+  const count = pages.join("").replace(/\s/g, "").length;
+  const partial = pages.some((page) => !page) || totalPages > pageCount;
+  const status = count < 20 ? "needs_manual_text" : partial ? "partial" : "parsed";
+  const text = status === "needs_manual_text" ? "" : pages.flatMap((value, index) => value
+    ? [`[附件: ${name} · 第 ${index + 1} 页]\n${value}`] : []).join("\n\n").slice(0, MAX_TEXT_CHARS);
+  return {
+    text,
+    result: {
+      name, kind: "pdf", status, pages: pageCount, extracted_chars: count < 20 ? 0 : count, source: count < 20 ? "none" : "pdf",
+      ...(text && { extracted_preview: preview(text) }),
+      ...(status !== "parsed" && { note: status === "partial" ? "部分页面无文字层或超过前 8 页范围，请补录缺失内容。" : "PDF 文字层过少，可能是扫描件，请手动补录。" }),
+    },
+  };
+}
+
+async function extractOne(file: File, request: Request, manualText: string | undefined): Promise<Extracted> {
+  const name = safeName(file.name);
+  const kind = kindFor(file.name);
+  const isText = kind === "txt" || kind === "eml";
+  const limit = isText ? MAX_TEXT_BYTES : MAX_BINARY_BYTES;
+  const rejected = (note: string): Extracted => ({
+    text: "", result: { name, kind, status: "rejected", extracted_chars: 0, source: "none", note },
+  });
+  const manualNeeded = (note: string): Extracted => ({
+    text: "", result: { name, kind, status: "needs_manual_text", extracted_chars: 0, source: "none", note },
+  });
+  const parsed = (value: string, source: AttachmentResult["source"], note?: string): Extracted => {
+    const text = value.trim().slice(0, MAX_TEXT_CHARS);
+    return { text, result: { name, kind, status: "parsed", extracted_chars: text.length, source, extracted_preview: preview(text), note } };
+  };
+  if (kind === "unknown") return rejected("仅支持 PDF、PNG、JPG、JPEG、WebP、TXT 和 EML。");
+  if (file.size > limit) return rejected(`单文件超过 ${limit / 1024 / 1024} MB 限制。`);
+  if (!validMime(kind, file.type.split(";")[0].trim().toLowerCase())) return rejected("文件类型与扩展名不匹配。");
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (isText) {
+    try { return parsed(textBytes(bytes), "text"); }
+    catch (error) {
+      if (error instanceof AttachmentValidationError) return rejected(error.message);
+      throw error;
+    }
+  }
+  if (!validMagic(kind, bytes)) return rejected("文件内容签名校验失败。");
+  if (manualText?.trim()) return parsed(manualText, "manual", "已采用本次手动补录文本。");
+  if (kind === "pdf") {
+    try { return await extractPdf(bytes, name); }
+    catch { return manualNeeded("无法读取 PDF 文字层，请检查文件或手动补录。"); }
+  }
+  const vision = await callAiVisionText({
+    request, mimeType: `image/${kind === "jpg" ? "jpeg" : kind}`, image: bytes,
+  });
+  if (!vision.ok) return manualNeeded("reason" in vision
+    ? "当前未配置视觉模型，请在 API 设置中填写视觉模型或手动补录。" : vision.error + " 请重试或手动补录。");
+  return parsed(vision.text, vision.source);
+}
+
+export async function extractAttachments(files: File[], request: Request, manualTexts: Record<string, string> = {}) {
+  if (files.length > MAX_FILES) throw new AttachmentValidationError("单次最多 3 个附件。");
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  if (total > MAX_TOTAL_BYTES) throw new AttachmentValidationError("附件总大小不能超过 10 MB。");
+  return Promise.all(files.map((file, index) => extractOne(file, request,
+    Object.hasOwn(manualTexts, index) ? manualTexts[index] : Object.hasOwn(manualTexts, file.name) ? manualTexts[file.name] : undefined)));
+}
+
+export const attachmentLimits = { MAX_FILES, MAX_TEXT_BYTES, MAX_BINARY_BYTES, MAX_TOTAL_BYTES, MAX_TEXT_CHARS } as const;

@@ -46,7 +46,7 @@ export function ApiSettings() {
     if (!selected) return;
     const [, baseUrl, model] = selected;
     setProvider(name);
-    setConfig((current) => ({ ...current, baseUrl, model }));
+    setConfig((current) => ({ ...current, baseUrl, model, visionModel: "" }));
   }
 
   async function testConnection() {
@@ -72,7 +72,7 @@ export function ApiSettings() {
   }
 
   function save() {
-    const next = { baseUrl: config.baseUrl.trim(), model: config.model.trim(), apiKey: config.apiKey.trim() };
+    const next = { baseUrl: config.baseUrl.trim(), model: config.model.trim(), apiKey: config.apiKey.trim(), visionModel: config.visionModel?.trim() ?? "" };
     if (!next.baseUrl || !next.model || !next.apiKey) {
       setStatus(`请填写${!next.baseUrl ? " Base URL" : !next.model ? " Model" : " API Key"}。`);
       return;
@@ -119,6 +119,8 @@ export function ApiSettings() {
         <Input id="api-base-url" value={config.baseUrl} onChange={(event) => update("baseUrl", event.target.value)} placeholder="https://api.example.com/v1" autoComplete="url" />
         <label htmlFor="api-model">Model</label>
         <Input id="api-model" value={config.model} onChange={(event) => update("model", event.target.value)} placeholder="model-name" />
+        <label htmlFor="api-vision-model">视觉模型（可选，用于图片/扫描件）</label>
+        <Input id="api-vision-model" value={config.visionModel ?? ""} onChange={(event) => update("visionModel", event.target.value)} placeholder="如 qwen-vl-plus / glm-4v-flash / gpt-4o-mini（DeepSeek 为纯文本模型）" />
         <label htmlFor="api-key">API Key</label>
         <Input id="api-key" type="password" value={config.apiKey} onChange={(event) => update("apiKey", event.target.value)} placeholder="sk-..." autoComplete="off" />
       </div>

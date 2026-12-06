@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test, { beforeEach } from "node:test";
+import { createJiti } from "jiti";
+import type { AnalysisResult } from "../lib/desk-draft";
+
+const jiti = createJiti(import.meta.url, {
+  tsconfigPaths: true,
+  alias: { "server-only": createRequire(import.meta.url).resolve("server-only") },
+});
+const { POST } = await jiti.import<typeof import("../app/api/analyze/attachment/route")>("../app/api/analyze/attachment/route");
+const { callAiVisionText } = await jiti.import<typeof import("../lib/ai-client")>("../lib/ai-client");
+
+beforeEach(() => {
+  for (const name of ["OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL", "OPENAI_VISION_MODEL", "VISION_MODEL",
+    "OPENAI_VISION_API_KEY", "VISION_API_KEY", "OPENAI_VISION_BASE_URL", "VISION_BASE_URL"]) {
+    delete process.env[name];
+  }
+});
+
+function pdfWithText(...pages: string[]) {
+  const pageIds = pages.map((_, index) => 4 + index * 2);
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pages.length} >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  pages.forEach((text, index) => {
+    const stream = `BT /F1 12 Tf 18 220 Td (${text}) Tj ET`;
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 300] /Contents ${pageIds[index] + 1} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+      `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+    );
+  });
+  let output = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(output));
+    output += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xref = Buffer.byteLength(output);
+  output += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n `).join("\n")}\n`;
+  output += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(output);
+}
+
+const endpoint = "http://localhost/api/analyze/attachment";
+const cargo = "10 cartons, 1000 kg gross, 40 x 30 x 20 cm each.";
+const txt = (text: string, name = "packing.txt") => new File([text], name, { type: "text/plain" });
+const pdf = (pages: string[], name = "packing.pdf") => new File([pdfWithText(...pages)], name, { type: "application/pdf" });
+const image = (name = "packing.png") => new File([Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0a8AAAAASUVORK5CYII=", "base64",
+)], name, { type: "image/png" });
+
+function post(files: File[], text = "", manual?: Record<string, string>) {
+  const form = new FormData();
+  form.append("text", text);
+  for (const file of files) form.append("files", file);
+  if (manual) form.append("manual_texts", JSON.stringify(manual));
+  return POST(new Request(endpoint, { method: "POST", body: form }));
+}
+
+async function analyze(files: File[], text?: string, manual?: Record<string, string>) {
+  const response = await post(files, text, manual);
+  assert.equal(response.status, 200);
+  const result = await response.json() as AnalysisResult;
+  assert.ok(result.attachment_results);
+  return { ...result, attachment_results: result.attachment_results };
+}
+
+for (const [name, createFile] of [
+  ["invalid magic", () => new File(["not an image"], "invalid.png", { type: "image/png" })],
+  ["mismatched MIME", () => new File(["receipt"], "invalid.txt", { type: "image/png" })],
+  ["binary file over 5 MiB", () => new File([Buffer.alloc(5 * 1024 * 1024 + 1)], "oversized.jpg", { type: "image/jpeg" })],
+  ["text file over 2 MiB", () => new File([Buffer.alloc(2 * 1024 * 1024 + 1)], "oversized.txt")],
+  ["NUL byte", () => txt("line\x00line")],
+  ["invalid UTF-8", () => new File([new Uint8Array([0xc3, 0x28])], "invalid.txt")],
+] as const) {
+  test("rejects attachment with " + name, async () => {
+    const { attachment_results } = await analyze([createFile()]);
+    assert.equal(attachment_results[0].status, "rejected");
+  });
+}
+
+test("blocks a fourth attachment", async () => {
+  assert.equal((await post([txt("1"), txt("2"), txt("3"), txt("4")])).status, 400);
+});
+
+test("blocks more than 10 MiB of attachments in one request", async () => {
+  const size = 5 * 1024 * 1024;
+  const binary = new File([Buffer.alloc(size)], "packing.pdf", { type: "application/pdf" });
+  const response = await post([binary, binary, txt("extra")]);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /10 MB/);
+});
+
+test("extracts piece count, gross weight and dimensions from a text PDF with all APIs off", async () => {
+  const { mode, analysis, attachment_results: [file] } = await analyze([pdf([cargo])]);
+  assert.equal(mode, "demo");
+  assert.equal(file.status, "parsed");
+  assert.match(file.extracted_preview!, /第 1 页/);
+  assert.equal(analysis.pieces?.value, 10);
+  assert.deepEqual(analysis.gross_weight?.value, { amount: 1000, unit: "kg" });
+  assert.deepEqual(analysis.dimensions?.value, { length: 40, width: 30, height: 20, unit: "cm" });
+});
+
+test("returns HTTP 200 with manual entry guidance for an image-only PDF with no usable text layer", async () => {
+  const { attachment_results: [file], analysis } = await analyze([pdf([""])]);
+  assert.equal(file.status, "needs_manual_text");
+  assert.equal(file.source, "none");
+  assert.equal(file.extracted_chars, 0);
+  assert.ok(file.note);
+  assert.equal(analysis.pieces, null);
+});
+
+test("marks a PDF with fewer than 20 non-whitespace characters for manual entry", async () => {
+  const { attachment_results: [file] } = await analyze([pdf(["   Scan 123   "])]);
+  assert.equal(file.status, "needs_manual_text");
+});
+
+test("retains readable PDF pages when some are blank, reading at most eight", async () => {
+  const { attachment_results: [file], analysis } = await analyze([pdf([cargo, "", "", "", "", "", "", "", "SZX to JFK"])]);
+  assert.equal(file.status, "partial");
+  assert.equal(file.pages, 8);
+  assert.equal(analysis.pieces?.value, 10);
+  assert.equal(analysis.pod, null);
+});
+
+test("parses the message when the only configured model is text-only DeepSeek", async (t) => {
+  process.env.OPENAI_API_KEY = "synthetic-text-key";
+  process.env.OPENAI_MODEL = "deepseek-chat";
+  const mock = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    assert.equal(typeof JSON.parse(String(init.body)).messages[1].content, "string");
+    return new Response(null, { status: 503 });
+  });
+  const { attachment_results: [file], analysis } = await analyze([image()], cargo);
+  assert.match(file.note!, /未配置视觉模型/);
+  assert.equal(file.status, "needs_manual_text");
+  assert.equal(analysis.pieces?.value, 10);
+  assert.equal(mock.mock.callCount(), 1);
+});
+
+test("attachment-only TXT returns cargo and follow-up questions without treating its filename as a route", async () => {
+  const { analysis, draft } = await analyze([txt(cargo, "Shanghai to LAX.txt")]);
+  assert.equal(analysis.pieces?.value, 10);
+  assert.equal(analysis.pol, null);
+  assert.equal(analysis.pod, null);
+  assert.match(draft.en, /origin port|pickup/i);
+  assert.match(draft.en, /destination/i);
+});
+
+test("retrying the same attachment uses the same pieces, weight, dimensions and volume", async () => {
+  const packing = txt(cargo + "\nTotal volume: 2 CBM.");
+  const first = await analyze([packing]);
+  const second = await analyze([packing]);
+  assert.deepEqual(first.analysis, second.analysis);
+  assert.equal(second.analysis.pieces?.value, 10);
+  assert.equal(second.analysis.volume?.value.amount, 2);
+});
+
+for (const [request, service] of [["Please quote air freight from SZX to LAX.", "air"], ["Please quote courier to Chicago.", "courier"]] as const) {
+  test("flags ocean packing-list conflict while retaining the " + service + " request", async () => {
+    const { analysis } = await analyze([pdf(["Shipping by sea freight. " + cargo])], request);
+    assert.equal(analysis.transport_mode, null);
+    assert.deepEqual(analysis.service_options?.value, [service]);
+    assert.match(analysis.warnings.find(({ code }) => code === "transport_conflict")?.evidence_text ?? "", /Shipping by sea/);
+  });
+}
+
+test("applies manual text per file even when filenames match", async () => {
+  const { attachment_results: files, analysis } = await analyze([image(), image()], "", { 1: cargo });
+  assert.deepEqual(files.map(({ source }) => source), ["none", "manual"]);
+  assert.equal(analysis.pieces?.value, 10);
+});
+
+test("keeps an uploaded same-PO packing list after quoted mail and ignores a different PO", async () => {
+  const body = "Please quote air freight from SZX to DXB for PO TP-761.\n-----Original Message-----\n2 boxes, 28 kg.";
+  const foreign = txt("PO TP-999\n--- Packing List ---\n15 cartons, GW 300 kg.", "unrelated.txt");
+  const packing = txt("PO TP-761\n--- Packing List ---\nShipping by sea freight.\n4 cartons, NW 80 kg, GW 96 kg.");
+  const { analysis } = await analyze([foreign, packing], body);
+  assert.equal(analysis.transport_mode, null);
+  assert.equal(analysis.pieces?.value, 4);
+  assert.equal(analysis.gross_weight?.value.amount, 96);
+  assert.ok(analysis.warnings.some(({ code }) => code === "transport_conflict"));
+});
+
+test("PDF page labels do not treat the filename as cargo size or mode", async () => {
+  const { analysis } = await analyze([pdf([cargo], "55 cartons by sea.pdf")]);
+  assert.equal(analysis.pieces?.value, 10);
+  assert.equal(analysis.transport_mode, null);
+});
+
+test("reports attachment text omitted by the combined input limit", async () => {
+  const { analysis, attachment_results: [file] } = await analyze([txt(cargo)], "x".repeat(20_000));
+  assert.equal(file.status, "partial");
+  assert.match(file.note ?? "", /20,000/);
+  assert.equal(analysis.pieces, null);
+});
+
+test("uses the server vision tuple for text-only BYOK and sends a canonical image data URL", async (t) => {
+  process.env.OPENAI_VISION_MODEL = "synthetic-vision-model";
+  process.env.OPENAI_VISION_API_KEY = "synthetic-vision-key";
+  process.env.OPENAI_VISION_BASE_URL = "https://vision.example/v1";
+  const sent: { url: string; key: string | null; format: unknown }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const payload = JSON.parse(String(init.body));
+    sent.push({ url, key: new Headers(init.headers).get("authorization"), format: payload.response_format });
+    assert.equal(payload.model, "synthetic-vision-model");
+    assert.match(payload.messages[0].content[1].image_url.url, /^data:image\/png;base64,/);
+    return Response.json({ choices: [{ message: { content: cargo } }] });
+  });
+  const request = new Request(endpoint, { headers: {
+    "X-User-LLM-Key": "synthetic-user-key", "X-User-LLM-Base-URL": "https://byok.example/v1", "X-User-LLM-Model": "deepseek-chat",
+  } });
+  const result = await callAiVisionText({ request, mimeType: "image/png", image: Buffer.from([1]) });
+  assert.deepEqual(result, { ok: true, source: "server", text: cargo });
+  assert.deepEqual(sent, [{ url: "https://vision.example/v1/chat/completions", key: "Bearer synthetic-vision-key", format: undefined }]);
+});
+
+test("requires a separate server vision key when the endpoint uses a different origin", async (t) => {
+  process.env.OPENAI_API_KEY = "synthetic-text-key";
+  process.env.OPENAI_BASE_URL = "https://text.example/v1";
+  process.env.OPENAI_VISION_MODEL = "synthetic-vision-model";
+  process.env.OPENAI_VISION_BASE_URL = "https://vision.example/v1";
+  const fetch = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer synthetic-text-key");
+    return Response.json({ choices: [{ message: { content: cargo } }] });
+  });
+  const imageRequest = { request: new Request(endpoint), mimeType: "image/png", image: Buffer.from([1]) };
+  const crossProvider = await callAiVisionText(imageRequest);
+  assert.equal(crossProvider.ok, false);
+  assert.equal(fetch.mock.callCount(), 0);
+  process.env.OPENAI_VISION_BASE_URL = "https://text.example/vision";
+  const sameProvider = await callAiVisionText(imageRequest);
+  assert.equal(sameProvider.ok, true);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("explicit custom BYOK vision model selects BYOK and preserves URL safety checks", async (t) => {
+  process.env.OPENAI_VISION_MODEL = "server-vision";
+  process.env.OPENAI_VISION_BASE_URL = "https://vision.example/v1";
+  process.env.OPENAI_VISION_API_KEY = "synthetic-server-key";
+  const serverFetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const request = new Request(endpoint, { headers: {
+    "X-User-LLM-Key": "synthetic-user-key", "X-User-LLM-Base-URL": "http://127.0.0.1/v1",
+    "X-User-LLM-Model": "deepseek-chat", "X-User-LLM-Vision-Model": "custom-vision",
+  } });
+  const result = await callAiVisionText({ request, mimeType: "image/png", image: Buffer.from([1]) });
+  assert.equal(result.ok, false);
+  assert.equal(result.source, "byok");
+  assert.match(JSON.stringify(result), /HTTPS 公网/);
+  assert.equal(serverFetch.mock.callCount(), 0);
+});
+
+test("rejects a vision response that echoes the synthetic credential", async (t) => {
+  process.env.OPENAI_VISION_MODEL = "synthetic-vision-model";
+  process.env.OPENAI_VISION_BASE_URL = "https://vision.example/v1";
+  const key = "synthetic-vision-key";
+  process.env.OPENAI_VISION_API_KEY = key;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ choices: [{ message: { content: key } }] }));
+  const { attachment_results: [file] } = await analyze([image()]);
+  assert.equal(file.status, "needs_manual_text");
+  assert.ok(!JSON.stringify(file).includes(key));
+});
