@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { createJiti } from "jiti";
 import type { AnalysisResult } from "../lib/desk-draft";
-import { analyzeLocally, completeInquiry, inquiryText } from "../lib/rules/inquiry-check";
+import { analyzeLocally, completeInquiry, groundInquiryDetails, inquiryText } from "../lib/rules/inquiry-check";
 import { draftInquiryReply } from "../lib/rules/inquiry-reply";
 import { InquiryAnalysisSchema, InquiryInputSchema, InquiryRecordSchema, InquirySampleSchema } from "../shared/schema";
 
@@ -304,6 +304,59 @@ test("EXW city routes preserve bilingual packing details and ask for the missing
     assert.match(draft.zh, /详细门牌及邮编/);
     assert.doesNotMatch(draft.en, /port or airport|total gross weight|shipment volume|Which Incoterm/);
   }
+});
+
+test("door-to-door air parses place labels and a package multiplier with plural cm", async () => {
+  process.env.OPENAI_API_KEY = "";
+  const body = [
+    "Transport mode: Door to door GEN air shipment",
+    "Pick up place:", "[BUILDING REDACTED]", "Shenzhen Industrial Park",
+    "Delivery place:", "", "Warehouse [REDACTED]", "Tallinn, Estonia",
+    "Commodity: Lamp shades", "Cargo: 5 X 50*50*30 cms. / total 150 kgs.",
+  ].join("\n");
+  const { analysis, draft } = await postInquiry(body);
+  assert.equal(analysis.pickup_location?.value, "Shenzhen Industrial Park");
+  assert.ok(body.includes(analysis.pickup_location!.evidence_text));
+  assert.equal(analysis.destination_location?.value, "Warehouse [REDACTED], Tallinn, Estonia");
+  assert.ok(body.includes(analysis.destination_location!.evidence_text));
+  assert.deepEqual(analysis.pieces, { value: 5, evidence_text: "5 X" });
+  assert.deepEqual(analysis.dimensions?.value, { length: 50, width: 50, height: 30, unit: "cm" });
+  assert.equal(analysis.volume?.value.amount, 0.375);
+  assert.equal(analysis.chargeable_weight_kg?.value, 150);
+  assert.match(draft.en, /full delivery address/);
+  assert.doesNotMatch(draft.en, /How many cartons|length, width, and height|port or airport/);
+});
+
+test("a delimited packing list flags a mode conflict and keeps its gross weight separate from the net weight", async () => {
+  process.env.OPENAI_API_KEY = "";
+  const seaLine = "Shipping route: Ningbo to Rotterdam by sea freight.";
+  const notice = "Standard conditions apply to cargo in transit.";
+  const body = [
+    "Dear Team, please quote air-freight / courier from China to Rotterdam.",
+    "NON STACKABLE", "Collection Address:", "", "[COMPANY REDACTED]", "Ningbo Industrial Park",
+    "", "Important Notice:", notice, "", "--- Packing List (extract) ---",
+    "4 cartons / 1 pallet; Carton size 41.5×35×68 cm.",
+    "Total: NW 80 kg, GW 96 kg, 0.85 CBM.", seaLine,
+  ].join("\n");
+  const { analysis, draft } = await postInquiry(body);
+  assert.equal(analysis.transport_mode, null);
+  const conflict = analysis.warnings.find(({ code }) => code === "transport_conflict");
+  assert.match(conflict?.evidence_text ?? "", /air-freight \/ courier[\s\S]*by sea freight/);
+  assert.deepEqual(analysis.service_options?.value, ["air", "courier"]);
+  assert.equal(analysis.quote_requests, null);
+  assert.equal(analysis.pickup_location?.value, "Ningbo Industrial Park");
+  assert.deepEqual(analysis.gross_weight, { value: { amount: 96, unit: "kg" }, evidence_text: "GW 96 kg" });
+  assert.equal(analysis.volume?.value.amount, 0.85);
+  assert.equal(analysis.chargeable_weight_kg, null);
+  assert.match(draft.en, /while the packing list mentions sea freight/);
+  assert.doesNotMatch(draft.en, /What is the total gross weight|estimated transit time/);
+  const grounded = groundInquiryDetails({ body }, {
+    service_options: { value: ["ocean"], evidence_text: seaLine },
+    quote_requests: { value: ["transit_time"], evidence_text: notice },
+  });
+  assert.equal(grounded.service_options, null);
+  assert.equal(grounded.quote_requests, null);
+  assert.equal(analyzeLocally({ body: "NW 80 kg" }).gross_weight, null);
 });
 
 test("M4 DeepSeek supplements grounded details and keeps deterministic facts and draft guardrails", async (t) => {
