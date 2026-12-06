@@ -27,11 +27,33 @@ export const replyPriorities = ["shipment", "compliance"] as const;
 
 const monthAndDay = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 
+function packingAcknowledgement({ pieces, gross_weight: gross, dimensions, dimension_groups: groups }: InquiryAnalysis) {
+  if (!pieces || !gross) return null;
+  const count = pieces.value;
+  const kind = pieces.evidence_text.match(/\b(box|carton|pallet|crate)(?:es|s)?\b/i)?.[1].toLowerCase() ?? "package";
+  const englishCount = (amount: number) => `${amount} ${amount === 1 ? kind : kind === "box" ? "boxes" : kind + "s"}`;
+  const chineseUnit = kind === "pallet" ? "托" : ["box", "carton", "crate"].includes(kind) ? "箱" : "件";
+  const size = ({ length, width, height, unit }: NonNullable<InquiryAnalysis["dimensions"]>["value"]) =>
+    `${length} × ${width} × ${height} ${unit}`;
+  const groupValues = groups?.map(({ value }) => value) ?? [];
+  const reconciled = groupValues.length > 0 && groupValues.reduce((sum, group) => sum + group.pieces, 0) === count;
+  const sizesEn = reconciled ? groupValues.map((group) => `${englishCount(group.pieces)} measuring ${size(group)}`).join(" and ")
+    : !groups && dimensions ? `each measuring ${size(dimensions.value)}` : "";
+  const sizesZh = reconciled ? groupValues.map((group) => `${group.pieces} ${chineseUnit}为 ${size(group)}`).join("，")
+    : !groups && dimensions ? `单件尺寸 ${size(dimensions.value)}` : "";
+  const weight = `${gross.value.amount} ${gross.value.unit}`;
+  return {
+    en: `For the quote, we'll use the reported ${englishCount(count)} and ${weight} gross${sizesEn ? `, with ${sizesEn}` : ""}.`,
+    zh: `我们会按您提供的货况核价。共 ${count} ${chineseUnit}，毛重 ${weight}${sizesZh ? `，${sizesZh}` : ""}。`,
+  };
+}
+
 export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof replyPriorities[number] | null) {
   const followUps: [string, string][] = [];
   const compliance: [string, string][] = [];
   const warningCodes = new Set(analysis.warnings.map(({ code }) => code));
   const transportConflict = warningCodes.has("transport_conflict");
+  const packing = !transportConflict && !warningCodes.has("packing_confirmation") ? packingAcknowledgement(analysis) : null;
   const originOptions = warningCodes.has("origin_options");
   const dateEvidence = analysis.warnings.find(({ code }) => code === "ambiguous_date")?.evidence_text;
   const reportedDate = dateEvidence?.match(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/)?.[0];
@@ -67,6 +89,8 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
         "Could you confirm whether you need air freight or ocean freight? If ocean, please let us know whether this is FCL or LCL.",
         "请确认需要空运还是海运。如需海运，请注明整柜（FCL）或拼箱（LCL）。",
       ]);
+    } else if (field === "运输方式" && city && analysis.incoterm?.value === "EXW") {
+      followUps.push([`Would you prefer ocean freight or air freight for delivery to ${city}?`, `请确认运往 ${city} 的货物需要海运还是空运。`]);
     } else if (field === "起运港／机场" && airOrCourier) {
       followUps.push(["For the air freight option, do you have a preferred departure airport?", "如需空运，请告知是否有指定的起飞机场。"]);
     } else if (field === "目的港／机场" && warningCodes.has("destination_area")) {
@@ -148,13 +172,19 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   if (warningCodes.has("fcc")) {
     compliance.push(["Could you share the product model and, if applicable, the FCC ID or equipment authorization details?", "请提供产品型号及适用的 FCC ID 或设备授权信息。"]);
   }
+  const battery = cargo.some(({ kind, negated }) => kind === "battery" && !negated);
   if (air) {
-    if (cargo.some(({ kind, negated }) => kind === "battery" && !negated)) {
+    if (battery) {
       compliance.push(["Could you confirm the battery type, watt-hours, and how the batteries are packed, and share the UN38.3 test summary if applicable?", "请确认电池类型、瓦时数及装配方式，并提供适用的 UN38.3 测试摘要。"]);
     }
     if (cargo.some(({ kind, negated }) => kind === "magnetism" && !negated)) {
       compliance.push(["Could you confirm the magnetic field strength of the packed cargo and provide a magnetic inspection report if the airline requires one?", "请确认外包装状态下的磁场强度，并提供航司要求的磁检报告（如适用）。"]);
     }
+  } else if (!analysis.transport_mode && battery) {
+    compliance.push([
+      "Once we know the transport mode, we'll check which documents are applicable to these batteries.",
+      "运输方式确认后，我们会核对这些电池适用的运输文件。",
+    ]);
   }
 
   const orderedQuestions = priority === "compliance" && !transportConflict ? [...compliance, ...followUps] : [...followUps, ...compliance];
@@ -197,6 +227,7 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
       route ? `Thank you for your freight inquiry for ${route}.` : "Thank you for your freight inquiry.",
       originOptions ? "We'll check the requested origin airports separately." : null,
       ...requests.map(([en]) => en),
+      packing?.en,
       orderedQuestions.length ? "Could you please confirm the following details so we can prepare a quotation?\n"
         + orderedQuestions.map(([question]) => `- ${question}`).join("\n") : "We'll review the shipment details and follow up with available options.",
       `Any rate, ${schedule}, and space are subject to confirmation.`,
@@ -207,6 +238,7 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
       route ? `感谢您就 ${route} 发来的运输询盘。` : "感谢您发来的运输询盘。",
       originOptions ? "我们会按您提供的起运机场分别核价。" : null,
       ...requests.map(([, zh]) => zh),
+      packing?.zh,
       orderedQuestions.length ? "为便于准备报价，烦请确认以下信息。\n"
         + orderedQuestions.map(([, question]) => `- ${question}`).join("\n") : "我们会核对货运资料，确认可选方案后再与您联系。",
       `价格、${scheduleZh}和舱位均以进一步确认为准。`,

@@ -68,8 +68,9 @@ const destinationLabel = /\b(?:AOD|destination(?: city| address)?)\b|目的(?:�
 const pickupAction = /\b(?:collect(?:ed|ion)?|pick(?:ed)?[ -]?up|pick\b[^.;\r\n]{0,35}?\bup)\b[^.;\r\n]{0,60}?\b(?:from|at)\b|上门提货/i;
 const destinationAction = /\b(?:deliver(?:ed|y)?|ship(?:ped|ment)?|send|arriv(?:e|al))\b[^.;\r\n]{0,70}?\b(?:to|in|at)\b|送达/i;
 const deliveryLabel = /\b(?:delivery[ \t]+(?:address|location|place)|destination address)\b|派送地址/i;
-const destinationStop = /[;.!?\r\n]|\s+(?:via|for|from|by|with|on|using|as|and please)\b/i;
-const exwRoute = /\bEXW\b[^\r\n→]{1,120}?(?:→|->)[ \t]*/i;
+const destinationStop = /[;.!?\r\n]|[,，][ \t]*(?=\d[\d,]*(?:\.\d+)?[ \t]*(?:cartons?|ctns?|pieces?|pcs|crates?|packages?|pallets?|box(?:es)?|colli|kg|lb|cbm)\b)|\s+(?:via|for|from|by|with|on|using|as|and please)\b/i;
+const exwRoute = /\bEXW[ \t]+(?!for\b|quote\b)[^;.!?\r\n→]{1,120}?(?:(?:→|->)[ \t]*|[ \t]+to[ \t]+)/i;
+const serviceDestination = /\b(?:air|ocean|sea)(?:[ \t-]+(?:freight|rates?|shipment|LCL|FCL))?[ \t]+to[ \t]+/i;
 const incompleteAddress = /\b(?:detailed|full|street) (?:pickup )?address (?:omitted|withheld|to follow)\b|(?:详细地址|详细门牌|门牌号?)[^）)]{0,8}(?:略|待确认)|\[[^\]\r\n]*\bredacted\b[^\]\r\n]*\]/i;
 const doorToDoor = /\bdoor[ -]+to[ -]+door\b|门到门/i;
 const sectionHeading = /^[ \t]*(?:(?:[-–—]{2,}|attachment[ \t]+extract[ \t]*[-–—:])[ \t]*)?(?:同[ \t]*PO[ \t]*|commercial[ \t]+)?(customer email|客户邮件|packing list|箱单|important notice|重要声明|(?:sea[ \t]+)?transport report|MSDS|SDS)(?:[ \t]*[（(][^)）\r\n]*[)）])?[ \t]*(?:[-–—]{2,}[ \t]*)?(?:[:：][ \t]*|(?=\r?$))/gim;
@@ -138,13 +139,19 @@ function inquirySources(input: InquiryInput) {
   });
   const amended = amendment.test(current);
   const shipment = [current, ...(!amended ? packing.map(({ text }) => text) : [])].join("");
-  const keepsReadyDate = current.split(/[.!?;\r\n。；]+/).some((line) =>
-    /(?:\b(?:cargo[- ]ready(?: date)?|ready date)\b|货好日)/i.test(line)
-      && /\b(?:still appl(?:y|ies)|unchanged|as per (?:the )?(?:original|previous|earlier))\b|不变|沿用/i.test(line));
+  const carry = current.split(/[.!?;\r\n。；]+/).filter((line) =>
+    /\b(?:still appl(?:y|ies)|unchanged|as per (?:the )?(?:original|previous|earlier))\b|不变|沿用/i.test(line)
+      && !/\b(?:except|not|no longer)\b|不再/i.test(line)).join("\n");
   const previous = quoted.split(historyHeading, 1)[0];
   const previousAppendix = [...previous.matchAll(sectionHeading)].find(([, label]) => !mailHeading.test(label));
-  const inheritedReadyDate = keepsReadyDate ? textEvidence(previous.slice(0, previousAppendix?.index ?? previous.length).match(readyDatePattern)) : null;
-  return { current, currentBody, mail, packing, subject, shipment, amended, inheritedReadyDate };
+  const previousMail = previous.slice(0, previousAppendix?.index ?? previous.length)
+    .replace(/^(?:(?:[ \t]*|(?:From|Sent|To|Cc|Subject|Date|Reply-To)[ \t]*:[^\r\n]*)\r?\n)+/i, "");
+  const inheritedReadyDate = /\b(?:cargo[- ]ready(?: date)?|ready date)\b|货好日/i.test(carry)
+    ? textEvidence(previousMail.match(readyDatePattern)) : null;
+  const inheritedPickup = /\b(?:pick[- ]?up|collection) (?:address|place|location|point)\b|(?:提货|揽收)(?:地址|地|点)/i.test(carry)
+    ? pickupLocation(previousMail) : null;
+  const inheritedDestination = /\bdestination\b|目的(?:地|城市|地址)/i.test(carry) ? destinationLocation(previousMail) : null;
+  return { current, currentBody, mail, packing, subject, shipment, amended, inheritedReadyDate, inheritedPickup, inheritedDestination };
 }
 
 function requestText({ subject, current }: ReturnType<typeof inquirySources>) {
@@ -167,7 +174,8 @@ function labeledLocation(text: string, label: RegExp, multiline = false) {
   const selected: string[] = [];
   let lastRow = -1;
   for (const [index, row] of rows.entries()) {
-    const line = row.trim();
+    const line = row.trim().replace(/^factory[ \t]+address[ \t]+for[ \t]+(?:collection|pick[- ]?up)[ \t]*[:：][ \t]*/i, "")
+      .replace(/\*\*$/, "").trimEnd();
     if ((!line && !selected.length) || /^\[[^\]\r\n]*\bredacted\b[^\]\r\n]*\],?$/i.test(line)) continue;
     if (!isLocation(line) || /^(?:AOD|POL|POD|destination|commodity|weight|dimensions?|size|cargo|term|stackable|non[- ]?stackable|please|kindly|best regards|thanks|routing)\b/i.test(line)
       || /^[\w ]+[:：=]/.test(line) || line.match(sizePattern) || /^\d[\d,.]*[ \t]*(?:kg|lb|cm|cbm)\b/i.test(line)) break;
@@ -202,13 +210,22 @@ function stackability(text: string) {
   };
 }
 
-function inquiryDetails(text: string, request: string) {
-  const { field: stackable, conflict } = stackability(text);
-  const pickup_location = labeledLocation(text, pickupLabel, true)
+function pickupLocation(text: string) {
+  return labeledLocation(text, pickupLabel, true)
     ?? placeAfter(text, /\b(?:collect(?:ed)?|pick(?:ed)?[ -]?up)[ \t]+(?:from|at)[ \t]+/i, 160);
-  const destination_location = labeledLocation(text, deliveryLabel, true) ?? labeledLocation(text, destinationLabel)
+}
+
+function destinationLocation(text: string) {
+  return labeledLocation(text, deliveryLabel, true) ?? labeledLocation(text, destinationLabel)
     ?? placeAfter(text, exwRoute, 160)
-    ?? placeAfter(text, /\bfrom[ \t]+[^.;!?\r\n]{1,100}?\bto[ \t]+/i, 160);
+    ?? placeAfter(text, /\bfrom[ \t]+[^.;!?\r\n]{1,100}?\bto[ \t]+/i, 160)
+    ?? placeAfter(text, serviceDestination, 160);
+}
+
+function inquiryDetails(sources: ReturnType<typeof inquirySources>, text: string, request: string) {
+  const { field: stackable, conflict } = stackability(text);
+  const pickup_location = pickupLocation(sources.shipment) ?? sources.inheritedPickup ?? pickupLocation(sources.subject);
+  const destination_location = destinationLocation(sources.shipment) ?? sources.inheritedDestination ?? destinationLocation(sources.subject);
   const service_options = matchingOptions(request, servicePatterns);
   const full = request.match(/\b(?:FCL|full container load)\b/i) ?? request.match(containerType);
   const part = request.match(/\b(?:LCL|less[- ]than[- ]container[- ]load|groupage)\b/i);
@@ -365,8 +382,9 @@ function reportedWeight(text: string) {
 }
 const reportedVolume = (text: string) => fromMatch(shipmentTotal(text, "volume"),
   (m) => ({ amount: toNumber(m[1]), unit: /^(?:cbm|m)/i.test(m[2]) ? "cbm" as const : "cft" as const }));
-function activeShipmentText({ subject, shipment, amended, inheritedReadyDate }: ReturnType<typeof inquirySources>) {
-  return [amended ? "" : subject, shipment, inheritedReadyDate?.evidence_text].filter(Boolean).join("\n");
+function activeShipmentText({ subject, shipment, amended, inheritedReadyDate, inheritedPickup, inheritedDestination }: ReturnType<typeof inquirySources>) {
+  return [amended ? "" : subject, shipment, inheritedReadyDate?.evidence_text, inheritedPickup?.evidence_text,
+    inheritedDestination?.evidence_text].filter(Boolean).join("\n");
 }
 
 export const shipmentText = (input: InquiryInput) => activeShipmentText(inquirySources(input));
@@ -498,8 +516,11 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
   const text = activeShipmentText(sources);
   const evidenceSource = inquiryText(input);
   const conflict = transportConflict(sources);
-  const { stackConflict, ...details } = inquiryDetails(text, request);
+  const { stackConflict, ...details } = inquiryDetails(sources, text, request);
   const pickup_location = details.pickup_location ?? result.pickup_location ?? null;
+  const inheritedAreaOnly = !!sources.inheritedPickup && pickup_location === sources.inheritedPickup
+    && /\b(?:district|province|city|industrial (?:park|zone))\b|片区|园区/i.test(pickup_location.value)
+    && !/\d|\b(?:road|street|lane|avenue|building)\b|街道|门牌|路\d*号/i.test(pickup_location.value);
   const options = details.service_options ?? result.service_options ?? null;
   const parallel = !conflict && options?.value.includes("air") && options.value.includes("ocean")
     && /\bboth[ \t]+(?:options|services|modes)\b|^[ \t]*(?:option|方案)[ \t]*[\dA-Z一二]+[ \t]*[:：.)、]/im.test(current);
@@ -611,7 +632,8 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     [ocean && ocean_load?.value === "fcl" && !volume && !packing.needsConfirmation && !dimensions && !dimension_groups, "体积"],
     [ocean && !ocean_load, "整柜或拼箱"], [ocean && ocean_load?.value === "fcl" && !container, "箱型与箱量"],
     [!cargo_ready_date || ambiguousDate || !!hasPastSchedule, "明确的货好日"], [!incoterm, "贸易条款及交接地点"],
-    [(incoterm?.value === "EXW" || courierOnly || doorDelivery) && (!pickup_location || incompleteAddress.test(pickup_location.value)), "提货地址"],
+    [(incoterm?.value === "EXW" || courierOnly || doorDelivery)
+      && (!pickup_location || incompleteAddress.test(pickup_location.value) || inheritedAreaOnly), "提货地址"],
     [!!stackConflict, "堆叠属性"],
     [missingSpecialCargo && (air || parallel || !!fccEvidence), "无线、锂电池及磁性属性"], [usOcean && !isf_filer, "ISF 申报责任方"],
   ];
@@ -689,8 +711,11 @@ export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
   const transport_mode = isAir ? evidence("air" as const, air[0]) : ocean ? evidence("ocean" as const, ocean[0]) : null;
   const pol = origin(text, isAir ? airOrigins : oceanOrigins);
   const pod = destinations(text, isAir ? airDestinations : oceanDestinations);
-  const commodity = textEvidence(packingSource.match(genericCommodityPattern)
-    ?? packingSource.match(/(?:\b(?:commodity|description of goods|goods)|品名|货物名称)[ \t]*[:：][ \t]*([^,\r\n;，；]{2,100})/i));
+  const commodity = textEvidence(packingSource.match(genericCommodityPattern)) ?? fromMatch(
+    packingSource.match(/(?:\b(?:comm(?:odity)?|description of goods|goods)|品名|货物名称)[ \t]*[:：][ \t]*([^,\r\n;，；]{2,100})/i),
+    ([, name]) => name.replace(/^(?:consign?ment[ \t]+)?\d[\d,]*[ \t]*[×x*][ \t]*/i, "")
+      .replace(/[ \t]+HS(?:[ \t]+code)?[ \t]*[:：].*$/i, "").trim(),
+  );
   const explicitHs = packingSource.match(/\bHS(?:\s*(?:6|code))?\s*[:#]?\s*(\d{6})(?:\.\d{2,4})?\b/i);
   const hs6_candidates = explicitHs ? evidence([explicitHs[1]], explicitHs[0])
     : commodity && /\b(?:routers?|network(?:ing)? switches)\b/i.test(commodity.value) ?
