@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, ClipboardList, MessageCircle, Send, ShieldAlert } from "lucide-react";
+import { BookOpen, ClipboardList, FilePenLine, MessageCircle, Send, ShieldAlert, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Badge, Button, Textarea } from "@/components/ui";
 import { ReviewCardForm, ReviewCards } from "@/components/review-card";
+import { getUserAiHeaders } from "@/lib/client-ai";
 import { matchingReviews } from "@/lib/fulfillment";
 import { useLocalAssets } from "@/lib/local-store";
-import type { SimulatorResult } from "@/app/api/simulator/route";
+import type { SimulatorCoaching, SimulatorResult } from "@/app/api/simulator/route";
 import type { Exercise, Operation, SimulatorAction } from "@/lib/state-machine";
+import type { KnowledgeCard } from "@/shared/schema";
 import styles from "./workspace.module.css";
 
 type Props = {
@@ -23,6 +25,8 @@ const missingNames: Record<string, string> = {
   incoterm: "条款和指定地点", special_cargo: "无线、带电及磁性", isf_filer: "ISF 申报责任方",
 };
 const roleNames = { buyer: "Jordan Reed · 美国采购经理", learner: "你 · 销售", operation: "演练操作回执" };
+type CoachMode = "rewrite" | "review";
+type CoachResponse = { ok: false; error: string } | { ok: true; rewrite: string } | { ok: true; coaching: SimulatorCoaching };
 
 export function SimulatorWorkspace({ opening, stages, operationNames, knowledge, reviewTags }: Props) {
   const [exercise, setExercise] = useState<Exercise>("guide");
@@ -32,15 +36,22 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [coachMode, setCoachMode] = useState<CoachMode | null>(null);
+  const [coachError, setCoachError] = useState("");
+  const [suggestion, setSuggestion] = useState("");
+  const [coaching, setCoaching] = useState<SimulatorCoaching | null>(null);
+  const [cardExample, setCardExample] = useState<KnowledgeCard>();
   const { knowledgeCards } = useLocalAssets();
   const pending = useRef(false);
   const log = useRef<HTMLDivElement>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const track = useRef<HTMLOListElement>(null);
   const stage = session?.state.stage ?? stages[0].id;
   const turns = session?.turns ?? [{ role: "buyer" as const, text: opening }];
   const review = session?.review;
   const done = stage === "review";
   const atLimit = actions.length >= 59;
+  const processing = busy || coachMode !== null;
 
   useEffect(() => {
     if (log.current && session && !session.status) log.current.scrollTop = log.current.scrollHeight;
@@ -56,18 +67,25 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
     else if (item.right > view.right) strip.scrollLeft += item.right - view.right;
   }, [stage]);
 
+  async function requestSimulation(next: SimulatorAction[], coach?: CoachMode) {
+    const response = await fetch("/api/simulator", {
+      method: "POST", headers: { "Content-Type": "application/json", ...getUserAiHeaders() },
+      body: JSON.stringify({ exercise, actions: next, coach }),
+    });
+    if (!response.ok) throw new Error();
+    return response.json();
+  }
+
   async function submit(action: SimulatorAction) {
     if (pending.current || done) return;
     const next = [...actions, action];
     pending.current = true;
     setBusy(true);
     setError("");
+    setCoachError("");
+    setSuggestion("");
     try {
-      const response = await fetch("/api/simulator", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ exercise, actions: next }),
-      });
-      if (!response.ok) throw new Error();
-      const result: SimulatorResult = await response.json();
+      const result: SimulatorResult = await requestSimulation(next);
       setActions(next);
       setSession(result);
       if (result.buyerReply) setRewritten((current) => ({ ...current, [result.turns.length - 1]: result.buyerReply! }));
@@ -78,6 +96,39 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
       pending.current = false;
       setBusy(false);
     }
+  }
+
+  async function requestCoach(mode: CoachMode) {
+    if (pending.current) return;
+    pending.current = true;
+    setCoachMode(mode);
+    setCoachError("");
+    try {
+      const result: CoachResponse = await requestSimulation(actions, mode);
+      if (!result.ok) setCoachError(result.error);
+      else if ("rewrite" in result) setSuggestion(result.rewrite);
+      else setCoaching(result.coaching);
+    } catch {
+      setCoachError("AI 带教暂不可用，请稍后重试。");
+    } finally {
+      pending.current = false;
+      setCoachMode(null);
+    }
+  }
+
+  function fillReviewCard() {
+    if (!coaching || !review) return;
+    const { highlights, checklist, examples } = coaching;
+    setCardExample({
+      id: "simulator-coaching-example", title: "盐田至洛杉矶 · 本轮沙盘复盘",
+      summary: checklist.join("；").slice(0, 300), content: highlights.join("\n"), tags: reviewTags,
+      source_type: "user_review", zhihu_url: null, official_url: null,
+      review_details: {
+        scenario: "盐田至洛杉矶 · 海运询价与订舱演练",
+        evidence: highlights.join("\n") + "\n原话出处 " + examples.map(({ label }) => label).join("、"),
+        actions: checklist.join("\n").slice(0, 400), outcome: review.outcome, english: examples[0].rewrite, topics: [],
+      },
+    });
   }
 
   const knowledgeLink = (id: string) => (
@@ -107,18 +158,34 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
       </div>
       {!done && <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void submit({ kind: "send", text: draft }); }}>
         <label htmlFor="learner-message">给 Jordan 的回复</label>
-        <Textarea id="learner-message" rows={4} maxLength={1600} value={draft} disabled={busy || atLimit}
+        <Textarea id="learner-message" ref={editor} rows={4} maxLength={1600} value={draft} disabled={busy || atLimit}
           onChange={(event) => setDraft(event.target.value)} placeholder="可用中文或英文练习" />
         {session?.status && <div className={styles.feedback} role="alert">
           <strong><ShieldAlert size={17} aria-hidden="true" />{session.blocked ? "发送已拦截" : "操作暂不可用"}</strong>
           <p>{session.status}</p>
           {session.blocked && <code>{session.blocked.code}</code>}
         </div>}
+        {session?.blocked && !atLimit && <div className={styles.coach}>
+          <div className={styles.actions}>
+            <Button size="sm" variant="secondary" disabled={processing} onClick={() => void requestCoach("rewrite")}>
+              <Sparkles size={15} aria-hidden="true" />{coachMode === "rewrite" ? "生成改写中…" : "AI 帮我合规改写"}
+            </Button>
+          </div>
+          {suggestion && <div className={styles.suggestion}>
+            <p lang="en">{suggestion}</p>
+            <Button size="sm" variant="secondary" disabled={processing} onClick={() => {
+              setDraft(suggestion);
+              setSuggestion("");
+              editor.current?.focus();
+            }}><FilePenLine size={15} aria-hidden="true" />回填输入框</Button>
+          </div>}
+          {coachError && <p className="muted" role="status">{coachError} 草稿已保留。</p>}
+        </div>}
         {error && <p className="error-text" role="alert">{error}</p>}
         {atLimit && <p className="muted">本轮已达练习上限，可结束并查看复盘。</p>}
         <div className={styles.actions}>
-          <Button type="submit" disabled={busy || !draft.trim() || atLimit}><Send size={15} aria-hidden="true" />{busy ? "处理中…" : "发送回复"}</Button>
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => void submit({ kind: "finish" })}>结束并复盘</Button>
+          <Button type="submit" disabled={processing || !draft.trim() || atLimit}><Send size={15} aria-hidden="true" />{busy ? "处理中…" : "发送回复"}</Button>
+          <Button type="button" variant="secondary" disabled={processing} onClick={() => void submit({ kind: "finish" })}>结束并复盘</Button>
         </div>
       </form>}
     </section>
@@ -138,7 +205,7 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
         </div></div> : null}
         {session?.warnings.map((warning) => <p className="muted" key={warning.code}>{warning.message}</p>)}
         {session?.operations.length ? <div className={styles.actions}>
-          {session.operations.map((event) => <Button variant="secondary" size="sm" key={event} disabled={busy || atLimit}
+          {session.operations.map((event) => <Button variant="secondary" size="sm" key={event} disabled={processing || atLimit}
             onClick={() => void submit({ kind: "operation", event })}>{operationNames[event]}</Button>)}
         </div> : <p className="muted">操作入口随货况和对话进度开放。</p>}
       </div>
@@ -157,6 +224,27 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
             <Badge tone={review.sentViolations ? "warning" : "neutral"}>已发送违规 {review.sentViolations}</Badge>
           </div></div>
         </div>
+        <section className={styles.coach} aria-label="AI 带教点评">
+          <h3>AI 带教点评</h3>
+          {!coaching && <div className={styles.actions}>
+            <Button variant="secondary" size="sm" disabled={processing || !(review.sentences.length || review.blocks.length)}
+              onClick={() => void requestCoach("review")}><Sparkles size={15} aria-hidden="true" />
+              {coachMode === "review" ? "生成点评中…" : "生成 AI 带教点评"}
+            </Button>
+          </div>}
+          {coachError && <p className="muted" role="status">{coachError}</p>}
+          {coaching && <>
+            <div className={styles.coachLists}>
+              <div><h4>优缺点总结</h4><ol>{coaching.highlights.map((text, index) => <li key={index}>{text}</li>)}</ol></div>
+              <div><h4>查漏补缺清单</h4><ul>{coaching.checklist.map((text, index) => <li key={index}>{text}</li>)}</ul></div>
+            </div>
+            <div><h4>学员原话与英文改写</h4>
+              {coaching.examples.map(({ ref, label, original, rewrite }) => <article key={ref} className={styles.reviewLine}>
+                <blockquote>{label} · {original}</blockquote><p lang="en">{rewrite}</p>
+              </article>)}
+            </div>
+          </>}
+        </section>
         <div className={styles.scores}>
           {review.dimensions.map(({ key, name, items }) => {
             const score = review.scores[key as keyof typeof review.scores];
@@ -189,8 +277,17 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
           <ul>{session.warnings.map(({ code, message }) => <li key={code}>{message}</li>)}</ul>
         </details>}
         <section><h3>关联知识卡</h3><div className={styles.actions}>{review.cardIds.map(knowledgeLink)}</div></section>
-        <section><h3>保存本轮经验</h3><ReviewCardForm tags={reviewTags} /></section>
-        <Button variant="secondary" onClick={() => { setActions([]); setSession(null); setRewritten({}); setDraft(""); setError(""); }}>再练一轮</Button>
+        <section>
+          <h3>保存本轮经验</h3>
+          {coaching && !cardExample && <Button size="sm" variant="secondary" onClick={fillReviewCard}>
+            <FilePenLine size={15} aria-hidden="true" />用点评填写经验卡
+          </Button>}
+          <ReviewCardForm key={cardExample?.id ?? "manual"} tags={reviewTags} example={cardExample} />
+        </section>
+        <Button variant="secondary" disabled={processing} onClick={() => {
+          setActions([]); setSession(null); setRewritten({}); setDraft(""); setError("");
+          setSuggestion(""); setCoaching(null); setCoachError(""); setCardExample(undefined);
+        }}>再练一轮</Button>
       </div>
     </section>}
   </div>;

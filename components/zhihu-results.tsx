@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink, Sparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { reportMode, type RunMode } from "@/lib/run-mode";
 import type { ZhihuAnchor } from "@/lib/seed-data";
@@ -33,16 +33,21 @@ function Summary({ text }: { text: string }) {
   </div>;
 }
 
-export function ZhihuResults({ anchor, onAdopt, canAdopt, draft = "" }: {
+export function ZhihuResults({ anchor, onAdopt, canAdopt, draft = "", onMerge, canMerge }: {
   anchor: ZhihuAnchor;
   onAdopt: (snippet: string) => string;
   canAdopt: boolean;
   draft?: string;
+  onMerge?: (ref: ZhihuRef, signal: AbortSignal) => Promise<string>;
+  canMerge?: boolean;
 }) {
   const [refs, setRefs] = useState<ZhihuRef[] | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [notice, setNotice] = useState("");
+  const [merge, setMerge] = useState<{ url: string; message: string; pending?: boolean; tip?: boolean }>();
+  const mergeRequest = useRef<AbortController>(null);
+  useEffect(() => () => mergeRequest.current?.abort(), []);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -64,6 +69,22 @@ export function ZhihuResults({ anchor, onAdopt, canAdopt, draft = "" }: {
     return () => controller.abort();
   }, [anchor.id, retry]);
 
+  async function mergeReference(ref: ZhihuRef) {
+    if (!onMerge || mergeRequest.current) return;
+    const controller = new AbortController();
+    mergeRequest.current = controller;
+    setMerge({ url: ref.url, pending: true, message: "正在结合本票融稿…" });
+    try {
+      const tip = await onMerge(ref, controller.signal);
+      if (!controller.signal.aborted) setMerge({ url: ref.url, message: tip, tip: true });
+    } catch (error) {
+      if (!controller.signal.aborted) setMerge({ url: ref.url, message: error instanceof TypeError
+        ? "AI 融稿请求失败，原草稿已保留。" : error instanceof Error ? error.message : "AI 融稿失败，原草稿已保留。" });
+    } finally {
+      if (mergeRequest.current === controller) mergeRequest.current = null;
+    }
+  }
+
   return <div className={styles.results}>
     <h3>{anchor.aliases[0]}</h3>
     {!refs && !error && <p className="muted" role="status">正在检索知乎经验…</p>}
@@ -82,10 +103,15 @@ export function ZhihuResults({ anchor, onAdopt, canAdopt, draft = "" }: {
           <Button size="sm" variant="secondary" disabled={!canAdopt || adopted} onClick={() => setNotice(onAdopt(ref.adoptable_snippet))}>
             {adopted ? "已采纳" : "采纳到英文草稿"}
           </Button>
+          {onMerge && <Button size="sm" variant="secondary" disabled={!canMerge || merge?.pending}
+            onClick={() => void mergeReference(ref)}><Sparkles size={14} />AI 结合本票融稿</Button>}
           <a className="inline-action" href={ref.url} target="_blank" rel="noreferrer">
             {online ? "查看原帖" : "打开知乎搜索"} <ExternalLink size={13} aria-hidden="true" />
           </a>
         </div>
+        {merge?.url === ref.url && <p role="status" className={merge.tip ? styles.pitfall : "muted"}>
+          {merge.tip && <strong>已写入双语草稿 · 本票避坑条件 </strong>}{merge.message}
+        </p>}
         {!canAdopt && <p className="muted">在工作台解析询盘后即可采纳。</p>}
       </article>;
     })}

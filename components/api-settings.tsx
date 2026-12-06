@@ -1,0 +1,133 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { PlugZap, Save, Settings2, Trash2 } from "lucide-react";
+import { emptyUserAiConfig, getUserAiConfig, getUserAiHeaders, saveUserAiConfig, subscribeUserAiConfig, type UserAiConfig } from "@/lib/client-ai";
+import { Button, Dialog, Input } from "@/components/ui";
+
+const PROVIDERS = [
+  ["DeepSeek", "https://api.deepseek.com/v1", "deepseek-flash"],
+  ["OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"],
+  ["通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"],
+  ["智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"],
+  ["Moonshot", "https://api.moonshot.cn/v1", "moonshot-v1-8k"],
+  ["自定义", "", ""],
+] as const;
+
+export function ApiSettings() {
+  const [open, setOpen] = useState(false);
+  const [config, setConfig] = useState(emptyUserAiConfig);
+  const [hasKey, setHasKey] = useState(false);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [provider, setProvider] = useState("自定义");
+
+  useEffect(() => {
+    const sync = () => setHasKey(Boolean(getUserAiConfig().apiKey.trim()));
+    sync();
+    return subscribeUserAiConfig(sync);
+  }, []);
+
+  function openSettings() {
+    const saved = getUserAiConfig();
+    setConfig(saved);
+    setProvider(PROVIDERS.find(([, baseUrl, model]) => baseUrl === saved.baseUrl && model === saved.model)?.[0] ?? "自定义");
+    setStatus("");
+    setOpen(true);
+  }
+
+  function update(field: keyof UserAiConfig, value: string) {
+    setConfig((current) => ({ ...current, [field]: value }));
+    if (field !== "apiKey") setProvider("自定义");
+  }
+
+  function selectProvider(name: string) {
+    const selected = PROVIDERS.find(([label]) => label === name);
+    if (!selected) return;
+    const [, baseUrl, model] = selected;
+    setProvider(name);
+    setConfig((current) => ({ ...current, baseUrl, model }));
+  }
+
+  async function testConnection() {
+    setBusy(true);
+    setStatus("正在测试连接…");
+    try {
+      const response = await fetch("/api/ai/assist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getUserAiHeaders(config) },
+        body: JSON.stringify({ action: "test" }),
+      });
+      const result = await response.json().catch(() => null);
+      if (result?.ok) {
+        setStatus(`连接成功 · ${result.source === "byok" ? "自带 Key" : "内置服务"} · ${result.model} · ${result.latencyMs}ms`);
+      } else {
+        setStatus(result?.error || "连接失败。");
+      }
+    } catch {
+      setStatus("连接失败，请检查网络或配置。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save() {
+    const next = { baseUrl: config.baseUrl.trim(), model: config.model.trim(), apiKey: config.apiKey.trim() };
+    if (!next.baseUrl || !next.model || !next.apiKey) {
+      setStatus(`请填写${!next.baseUrl ? " Base URL" : !next.model ? " Model" : " API Key"}。`);
+      return;
+    }
+    try {
+      saveUserAiConfig(next);
+      setConfig(next);
+      setStatus("已保存自带配置。");
+    } catch {
+      setStatus("浏览器未允许保存 API 设置。");
+    }
+  }
+
+  function clear() {
+    try {
+      saveUserAiConfig(null);
+      setConfig(emptyUserAiConfig);
+      setProvider("自定义");
+      setStatus("已清除，恢复默认服务端配置。");
+    } catch {
+      setStatus("浏览器未允许清除 API 设置。");
+    }
+  }
+
+  return <>
+    <Button variant="secondary" size="sm" className="api-settings-trigger" aria-haspopup="dialog" aria-label={hasKey ? "API 设置（已配置自带 Key）" : "API 设置"} onClick={openSettings}>
+      <Settings2 size={15} aria-hidden="true" /><span>API 设置</span><span className="api-status-dot" data-configured={hasKey || undefined} aria-hidden="true" />
+    </Button>
+    <Dialog open={open} onClose={() => setOpen(false)} title="API 设置">
+      <div className="api-guide">
+        <p><strong>3 步接入</strong></p>
+        <ol>
+          <li>选择或填写你的服务商。</li>
+          <li>粘贴该服务商的 API Key。</li>
+          <li>点测试连接并保存。</li>
+        </ol>
+      </div>
+      <div className="api-settings-form">
+        <label htmlFor="api-provider">服务商</label>
+        <select id="api-provider" className="input" value={provider} onChange={(event) => selectProvider(event.target.value)}>
+          {PROVIDERS.map(([name]) => <option key={name}>{name}</option>)}
+        </select>
+        <label htmlFor="api-base-url">Base URL</label>
+        <Input id="api-base-url" value={config.baseUrl} onChange={(event) => update("baseUrl", event.target.value)} placeholder="https://api.example.com/v1" autoComplete="url" />
+        <label htmlFor="api-model">Model</label>
+        <Input id="api-model" value={config.model} onChange={(event) => update("model", event.target.value)} placeholder="model-name" />
+        <label htmlFor="api-key">API Key</label>
+        <Input id="api-key" type="password" value={config.apiKey} onChange={(event) => update("apiKey", event.target.value)} placeholder="sk-..." autoComplete="off" />
+      </div>
+      <div className="api-settings-actions">
+        <Button variant="secondary" size="sm" disabled={busy} onClick={testConnection}><PlugZap size={14} />测试连接</Button>
+        <Button size="sm" disabled={busy} onClick={save}><Save size={14} />保存生效</Button>
+        <Button variant="danger" size="sm" disabled={busy} onClick={clear}><Trash2 size={14} />清除恢复默认</Button>
+      </div>
+      <p className="api-status" role="status" aria-live="polite">{status}</p>
+    </Dialog>
+  </>;
+}

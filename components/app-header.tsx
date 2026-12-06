@@ -6,6 +6,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Archive, BookOpen, FlaskConical, Inbox, Radio, RotateCcw, Route } from "lucide-react";
 import { Badge, Button, Dialog } from "@/components/ui";
+import { ApiSettings } from "@/components/api-settings";
 import { ZhihuLoginControl } from "@/components/zhihu-login-control";
 import { resetDemoState, useLocalAssets } from "@/lib/local-store";
 import { modeEvent, type RunMode } from "@/lib/run-mode";
@@ -82,7 +83,10 @@ export function AppHeader() {
           ))}
         </nav>
         <div className="header-controls">
-          <Badge className="mode-badge" tone={live ? "accent" : "warning"}><Radio size={13} />{live ? "Live Mode" : "Demo Mode"}</Badge>
+          <Badge className="mode-badge" tone={live ? "accent" : "warning"}>
+            <Radio size={13} aria-hidden="true" /><span>{live ? "Live" : "Demo"}<span className="mode-suffix"> Mode</span></span>
+          </Badge>
+          <ApiSettings />
           <button className="asset-trigger" type="button" aria-haspopup="dialog" title="本地资产" onClick={() => { setError(""); setOpen(true); }}>
             <Archive size={15} /><span>本地资产</span><strong>{total}</strong>
           </button>

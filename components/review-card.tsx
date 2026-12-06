@@ -7,8 +7,12 @@ import { addKnowledgeCard } from "@/lib/local-store";
 import type { KnowledgeCard } from "@/shared/schema";
 import styles from "@/app/workspace-modules.module.css";
 
-export function ReviewCardForm({ tags, existing, example, cardId }: { tags: string[]; existing?: KnowledgeCard; example?: KnowledgeCard; cardId?: string }) {
+export function ReviewCardForm({ tags, existing, example, cardId, suggestion }: {
+  tags: string[]; existing?: KnowledgeCard; example?: KnowledgeCard; cardId?: string;
+  suggestion?: Pick<KnowledgeCard, "title" | "summary" | "review_details">;
+}) {
   const id = useRef(cardId);
+  const form = useRef<HTMLFormElement>(null);
   const initial = existing ?? example;
   const details = initial?.review_details;
   const [status, setStatus] = useState("");
@@ -47,7 +51,23 @@ export function ReviewCardForm({ tags, existing, example, cardId }: { tags: stri
     }
   }
 
-  return <form className={styles.routeForm} onSubmit={save}>
+  function fillSuggestion() {
+    if (!suggestion || !form.current) return;
+    const values = { title: suggestion.title, summary: suggestion.summary, ...suggestion.review_details };
+    let filled = false;
+    for (const [name, value] of Object.entries(values)) {
+      const field = form.current.elements.namedItem(name);
+      if (typeof value !== "string" || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) continue;
+      if (!field.value.trim() || (!existing && field.value === field.defaultValue)) {
+        field.value = value;
+        filled = true;
+      }
+    }
+    setFailed(false);
+    setStatus(filled ? "已填入 AI 建议，手改和已保存的内容已保留。" : "当前字段已有内容，AI 建议可在上方查看。");
+  }
+
+  return <form ref={form} className={styles.routeForm} onSubmit={save}>
     <p className={styles.reviewTags}>{tags.map((tag) => <Badge key={tag}>{tag === "ocean" ? "海运" : tag === "air" ? "空运" : tag}</Badge>)}</p>
     <p className="muted">请用脱敏简述记录出处。联系人、详细地址和内部底价留在原始记录。</p>
     <label className={styles.formField}>经验卡标题 <Input name="title" defaultValue={initial?.title} maxLength={80} required /></label>
@@ -58,7 +78,10 @@ export function ReviewCardForm({ tags, existing, example, cardId }: { tags: stri
     <label className={styles.formField}>下次触发条件和处理动作 <Textarea name="summary" defaultValue={initial?.summary} rows={2} maxLength={300} required /></label>
     <label className={styles.formField}>英文话术（选填） <Textarea name="english" lang="en" defaultValue={details?.english} rows={2} maxLength={500} /></label>
     <label className={styles.formField}>主题标签（选填，逗号分隔） <Input name="topics" defaultValue={details?.topics.join("，")} maxLength={100} /></label>
-    <div><Button type="submit" size="sm">确认保存经验卡</Button></div>
+    <div className={suggestion ? "flex flex-wrap gap-2" : undefined}>
+      {suggestion && <Button size="sm" variant="secondary" onClick={fillSuggestion}>将 AI 建议填入经验卡</Button>}
+      <Button type="submit" size="sm">确认保存经验卡</Button>
+    </div>
     {status && <p className={failed ? "error-text" : "muted"} role={failed ? "alert" : "status"}>{status}</p>}
   </form>;
 }

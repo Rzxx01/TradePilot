@@ -1,14 +1,17 @@
 "use client";
 
-import { ArrowRight, BookOpen, Check, ClipboardCheck, ListChecks, Plane, Ship } from "lucide-react";
+import { ArrowRight, BookOpen, Check, ClipboardCheck, ListChecks, Plane, Ship, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { Button, Dialog, Input } from "@/components/ui";
+import type { TimelineReview } from "@/app/api/timeline/route";
+import { Button, Dialog, Input, Textarea } from "@/components/ui";
 import { ReviewCardForm } from "@/components/review-card";
+import { getUserAiHeaders } from "@/lib/client-ai";
 import { confirmOrderNode, milestoneParts, sceneTags } from "@/lib/fulfillment";
 import { addOrder, listOrders, useLocalAssets } from "@/lib/local-store";
 import { OCEAN_MILESTONE_TEMPLATES } from "@/lib/rules/ocean-milestones";
+import { customerReference, publicReferencePrefix, timelineFacts } from "@/lib/timeline-facts";
 import type { DemoOrder, KnowledgeCard, MilestonePart } from "@/shared/schema";
 
 import styles from "./timeline.module.css";
@@ -65,7 +68,105 @@ function ActualEvidence({ confirmed_at, evidence_reference }: Pick<DemoOrder["no
     {confirmed_at && <time className={styles.actual} dateTime={confirmed_at}>
       实际 {confirmed_at.slice(0, 16).replace("T", " ")} UTC{confirmed_at.match(/[+-]\d{2}:\d{2}$/)?.[0]}
     </time>}
-    {evidence_reference && <p className={styles.evidence}>凭据 {evidence_reference}</p>}
+    {evidence_reference && <p className={styles.evidence}>
+      {evidence_reference.startsWith(publicReferencePrefix) ? "对客凭据 " + evidence_reference.slice(publicReferencePrefix.length) : "凭据 " + evidence_reference}
+    </p>}
+  </>;
+}
+
+type Action = "progress" | "review";
+type Progress = { en: string; zh: string };
+type AiResult = { ok: false; error: string } | { ok: true; progress: Progress } | { ok: true; review: TimelineReview };
+
+function OrderDrafts({ order, existing, example }: { order: DemoOrder; existing?: KnowledgeCard; example?: KnowledgeCard }) {
+  const [progress, setProgress] = useState<Progress>({ en: "", zh: "" });
+  const [review, setReview] = useState<TimelineReview>();
+  const [busy, setBusy] = useState<Action>();
+  const [notice, setNotice] = useState<{ action: Action; text: string }>();
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const { transport_mode, pol, pod } = order.product;
+  const hasRecord = order.nodes.some(({ confirmed_at, parts }) => confirmed_at || (parts && Object.keys(parts).length));
+  const registered = review ? timelineFacts(order).nodes.filter(({ actual }) => actual).length : 0;
+  const suggestion = review && {
+    title: review.title, summary: review.points.join("；").slice(0, 300),
+    review_details: {
+      scenario: `${transport_mode === "ocean" ? "海运" : "空运"} ${pol} → ${pod}`,
+      evidence: `本票时间线登记了 ${registered} 项带凭据的实际节点或子项。`,
+      actions: review.points.join("\n").slice(0, 400),
+      outcome: "以本票时间线的已登记节点为准。",
+      english: review.english, topics: [],
+    },
+  };
+
+  async function generate(action: Action) {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(action);
+    setNotice(undefined);
+    try {
+      const response = await fetch("/api/timeline", {
+        method: "POST", headers: { "Content-Type": "application/json", ...getUserAiHeaders() },
+        body: JSON.stringify({ action, order }), signal: controller.signal,
+      });
+      const result: AiResult = await response.json();
+      if (controller.signal.aborted) return;
+      if (!result.ok) setNotice({ action, text: result.error + " 草稿已保留。" });
+      else if ("progress" in result) setProgress(result.progress);
+      else setReview(result.review);
+    } catch {
+      if (!controller.signal.aborted) setNotice({ action, text: "生成失败，草稿已保留。" });
+    } finally {
+      if (!controller.signal.aborted) {
+        pending.current = null;
+        setBusy(undefined);
+      }
+    }
+  }
+
+  return <>
+    <section className="panel" aria-label="对客进度播报">
+      <div className="panel-heading"><h2>对客进度播报</h2></div>
+      <div className={styles.draftBody}>
+        <div><Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void generate("progress")}>
+          <Sparkles size={15} aria-hidden="true" />{busy === "progress" ? "正在生成…" : "生成双语播报"}
+        </Button></div>
+        <label className={styles.formField}>中文播报草稿
+          <Textarea lang="zh-CN" rows={5} value={progress.zh} readOnly={busy === "progress"}
+            onChange={(event) => setProgress({ ...progress, zh: event.target.value })} />
+        </label>
+        <label className={styles.formField}>英文播报草稿
+          <Textarea lang="en" rows={5} value={progress.en} readOnly={busy === "progress"}
+            onChange={(event) => setProgress({ ...progress, en: event.target.value })} />
+        </label>
+        {notice?.action === "progress" && <p className="muted" role="status">{notice.text}</p>}
+      </div>
+    </section>
+    <section className="panel" aria-label="单票复盘">
+      <div className="panel-heading"><h2><ClipboardCheck size={18} aria-hidden="true" /> 单票复盘</h2></div>
+      <div className={styles.reviewBody}>
+        {hasRecord ? <>
+          <p className="muted">核对计划与已确认节点、异常费用和客户沟通，记录可复用的处理经验。</p>
+          <div className={styles.draftBody}>
+            <div><Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void generate("review")}>
+              <Sparkles size={15} aria-hidden="true" />{busy === "review" ? "正在生成…" : "生成 AI 履约复盘"}
+            </Button></div>
+            {notice?.action === "review" && <p className="muted" role="status">{notice.text}</p>}
+            {review && <div className={styles.draftResult}>
+              <h3>{review.title}</h3>
+              <ul>{review.points.map((point, index) => <li key={index}>{point}</li>)}</ul>
+              <p lang="en">{review.english}</p>
+              <label className={styles.formField}>知乎分享初稿
+                <Textarea rows={6} value={review.zhihu} onChange={(event) => setReview({ ...review, zhihu: event.target.value })} />
+              </label>
+            </div>}
+          </div>
+          <ReviewCardForm cardId={`review-${order.id}`} existing={existing} example={example} suggestion={suggestion}
+            tags={order.review_tags ?? sceneTags(transport_mode, pol, pod)} />
+        </> : <p className="muted">登记至少一个实际节点后可记录复盘。</p>}
+      </div>
+    </section>
   </>;
 }
 
@@ -88,7 +189,13 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
     if (!current || !confirming) return;
     const values = new FormData(event.currentTarget);
     try {
-      const updated = confirmOrderNode(current, confirming.key, String(values.get("actual") ?? ""), String(values.get("reference") ?? ""), new Date(), confirming.part);
+      let reference = String(values.get("reference") ?? "").trim();
+      if (values.has("publicReference")) {
+        const allowed = customerReference(reference, current);
+        if (!allowed) throw new RangeError("对客凭据须为 4–40 位字母、数字、短横线或下划线组成的独立编号。");
+        reference = publicReferencePrefix + allowed;
+      }
+      const updated = confirmOrderNode(current, confirming.key, String(values.get("actual") ?? ""), reference, new Date(), confirming.part);
       if (updated !== current) addOrder(updated);
       setConfirming(null);
       setError("");
@@ -175,7 +282,7 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
                   {milestone.scheduled_at ? <time className={styles.scheduled} dateTime={milestone.scheduled_at}>{plannedTime(milestone.scheduled_at)}</time>
                     : order && state !== "confirmed" && <p className={styles.scheduled}>计划时间待核</p>}
                   {parts && (milestone.confirmed_at || milestone.evidence_reference) && <p className={styles.note}>早期合并记录，具体事项待核。</p>}
-                  <ActualEvidence {...milestone} />
+                  <ActualEvidence confirmed_at={milestone.confirmed_at} evidence_reference={milestone.evidence_reference} />
                   {order && parts && <div className={styles.parts}>
                     {parts.map(({ key, label }) => {
                       const receipt = milestone.parts?.[key];
@@ -198,19 +305,13 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
             })}
           </ol>
         </section>
-        <section className={`panel ${styles.review}`}>
-          <div className="panel-heading">
-            <h2><ClipboardCheck size={18} aria-hidden="true" /> 单票复盘</h2>
-          </div>
-          <div className={styles.reviewBody}>
-            {order?.nodes.some(({ confirmed_at, parts }) => confirmed_at || (parts && Object.keys(parts).length)) ? <>
-              <p className="muted">核对计划与已确认节点、异常费用和客户沟通，记录可复用的处理经验。</p>
-              <ReviewCardForm key={order.id} cardId={`review-${order.id}`} existing={knowledgeCards.find(({ id }) => id === `review-${order.id}`)}
-                example={order.id === demoOrder.id ? demoReview : undefined}
-                tags={order.review_tags ?? sceneTags(mode, order.product.pol, order.product.pod)} />
-            </> : <p className="muted">{order ? "登记至少一个实际节点后可记录复盘。" : "成交后可记录履约复盘。"}</p>}
-          </div>
-        </section>
+        <div className={styles.review}>
+          {order ? <OrderDrafts key={order.id} order={order} existing={knowledgeCards.find(({ id }) => id === `review-${order.id}`)}
+            example={order.id === demoOrder.id ? demoReview : undefined} /> : <section className="panel">
+            <div className="panel-heading"><h2><ClipboardCheck size={18} aria-hidden="true" /> 单票复盘</h2></div>
+            <div className={styles.reviewBody}><p className="muted">成交后可记录履约复盘。</p></div>
+          </section>}
+        </div>
       </div>
       <Dialog open={!!confirming} title={`登记实际节点 ${confirming?.label ?? ""}`} onClose={() => { setConfirming(null); setError(""); }}>
         {confirming && <form className={styles.routeForm} onSubmit={confirmMilestone}>
@@ -219,6 +320,7 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
           <label className={styles.formField}>凭据编号或来源摘要
             <Input name="reference" placeholder={confirming.part === "empty_return" ? "如设备交接单 EIR 编号或还空回执" : undefined} maxLength={160} required />
           </label>
+          <label className={styles.checkbox}><input type="checkbox" name="publicReference" /> 凭据可用于对客播报</label>
           {error && <p role="alert" className="error-text">{error}</p>}
           <div><Button type="submit">保存实际节点</Button></div>
         </form>}

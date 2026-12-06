@@ -25,11 +25,15 @@ function shiftDate(day: string, days: number) {
   return new Date(Date.parse(day) + days * dayMs).toISOString().slice(0, 10);
 }
 
-function destinationTime(pod: string, day: string, time: string) {
-  const zone = /^(?:USNYC|USSAV|USORF|USCHS|USMIA|USEWR|USBOS|USPHL|USBAL|JFK|EWR|ATL|MIA|BOS|PHL|IAD|BWI|CLT|DTW|FLL|MCO)$/.test(pod)
+export function destinationZone(pod: string) {
+  return /^(?:USNYC|USSAV|USORF|USCHS|USMIA|USEWR|USBOS|USPHL|USBAL|JFK|EWR|ATL|MIA|BOS|PHL|IAD|BWI|CLT|DTW|FLL|MCO)$/.test(pod)
     ? "America/New_York" : /^(?:USHOU|ORD|DFW|IAH|HOU|MEM|MSP|STL|BNA|MSY)$/.test(pod)
       ? "America/Chicago" : /^(?:USLAX|USLGB|USOAK|USSEA|USTIW|USPDX|USSFO|LAX|LGB|SFO|SEA|OAK|PDX|SAN|LAS)$/.test(pod)
         ? "America/Los_Angeles" : undefined;
+}
+
+function destinationTime(pod: string, day: string, time: string) {
+  const zone = destinationZone(pod);
   if (!zone) return null;
   const localOffset = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" })
     .formatToParts(new Date(day + "T23:00:00Z")).find(({ type }) => type === "timeZoneName")?.value;

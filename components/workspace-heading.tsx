@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cards, inquiries, products } from "@/lib/seed-data";
+import { WorkspaceTour } from "@/components/workspace-tour";
 
 export function WorkspaceHeading({ english, title, children }: { english: string; title: string; children: ReactNode }) {
   const stats = [
@@ -10,7 +11,7 @@ export function WorkspaceHeading({ english, title, children }: { english: string
   ];
   return <header className="page-heading">
     <div><div className="workspace-context">工作空间 <span>/</span> <span lang="en">{english}</span></div>
-      <h1>{title}</h1>{children}
+      <h1>{title}</h1>{children}<WorkspaceTour />
     </div>
     <nav aria-label="工作台数据" className="workspace-stats">{stats.map(({ href, label, value }) =>
       <Link key={label} href={href}><b>{String(value).padStart(2, "0")}</b><small>{label}</small></Link>)}</nav>

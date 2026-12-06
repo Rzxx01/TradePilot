@@ -1,19 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, Copy, FileSearch, Inbox, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
+import { ArrowRight, BookOpen, Copy, Eraser, FileSearch, Inbox, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Card, Dialog, Textarea } from "@/components/ui";
 import { ReviewCards } from "@/components/review-card";
 import { ZhihuResults } from "@/components/zhihu-results";
+import { getUserAiHeaders } from "@/lib/client-ai";
 import { customerCopyIssue, deskStrategies, matchingApproval, routeOptions, type FirstShipmentApproval } from "@/lib/desk-business";
 import { insertEnglishSnippet, readDeskSession, writeDeskSession, type AnalysisResult, type ReplyDraft } from "@/lib/desk-draft";
 import { createOrder, inquiryScenes, matchingReviews } from "@/lib/fulfillment";
 import { addOrder, listExternalRoutes, listOrders, useLocalAssets } from "@/lib/local-store";
+import type { AiInsights, ReplyTone } from "@/lib/llm";
 import { evaluateRouteStrategy } from "@/lib/rules/route-strategy";
 import { reportMode } from "@/lib/run-mode";
 import type { ZhihuAnchor } from "@/lib/seed-data";
-import type { InquiryAnalysis, InquirySample, RouteProduct } from "@/shared/schema";
+import type { InquiryAnalysis, InquirySample, RouteProduct, ZhihuRef } from "@/shared/schema";
 import { RouteLine, StrategyCard } from "./strategy-cards";
 import { RouteMap } from "./route-map";
 import styles from "./workspace.module.css";
@@ -47,6 +49,26 @@ const warningAnchors: Partial<Record<keyof typeof warningNames, string>> = {
   transport_conflict: "terminals", origin_options: "terminals", destination_area: "terminals",
   packing_confirmation: "imperial_units", past_schedule: "ocean-cutoff-vgm-si-cy",
 };
+const toneLabels: Record<ReplyTone, string> = { standard: "专业标准", proactive: "积极促单", strict: "严谨风控" };
+const scoreLabels = { completeness: "货况完整度", timing: "时效可行性", intent: "客户意向", compliance: "合规准备度" };
+
+function Diagnosis({ insights }: { insights: AiInsights }) {
+  return <section className={styles.diagnosis} aria-label="AI 询盘成单诊断卡">
+    <div className={styles.diagnosisHeading}>
+      <h3>AI 询盘成单诊断卡</h3><p><strong>{insights.score}</strong> / 100</p>
+    </div>
+    <dl className={styles.dimensions}>
+      {(Object.keys(scoreLabels) as (keyof typeof scoreLabels)[]).map((key) => <div key={key}>
+        <dt>{scoreLabels[key]}</dt><dd>{insights.dimensions[key]} / 25</dd>
+      </div>)}
+    </dl>
+    <div><Badge tone="info" className={styles.profile}>{insights.profile_label}</Badge></div>
+    <p><strong>跟单建议</strong> {insights.strategy_tip}</p>
+    {insights.customer_questions.length > 0 && <div><h4>客户具体提问</h4>
+      <ul className={styles.checks}>{insights.customer_questions.map((question, index) => <li key={index}>{question}</li>)}</ul>
+    </div>}
+  </section>;
+}
 
 function emailText(sample?: InquirySample) {
   return sample ? [
@@ -72,11 +94,14 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
 }) {
   const [sampleId, setSampleId] = useState(inquiries[0]?.id ?? "");
   const [text, setText] = useState(emailText(inquiries[0]));
+  const [tone, setTone] = useState<ReplyTone>("standard");
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [draft, setDraft] = useState<ReplyDraft | null>(null);
   const draftHeading = useRef<HTMLHeadingElement>(null);
   const [copyStatus, setCopyStatus] = useState("");
   const englishDraft = useRef<HTMLTextAreaElement>(null);
+  const inquiryEditor = useRef<HTMLTextAreaElement>(null);
+  const draftVersion = useRef(0);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState("");
   const [anchorId, setAnchorId] = useState("");
@@ -93,14 +118,15 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
       setText(saved.text);
       setResult(saved.result);
       setDraft(saved.draft);
+      setTone(saved.tone ?? "standard");
       setInquiryId(saved.inquiryId ?? (saved.result ? crypto.randomUUID() : ""));
       setApprovals(saved.approvals ?? []);
     }
     setRestored(true);
   }, []);
   useEffect(() => {
-    if (restored) writeDeskSession({ sampleId, text, result, draft, inquiryId, approvals });
-  }, [restored, sampleId, text, result, draft, inquiryId, approvals]);
+    if (restored) writeDeskSession({ sampleId, text, result, draft, inquiryId, approvals, tone });
+  }, [restored, sampleId, text, result, draft, inquiryId, approvals, tone]);
   const { externalRoutes, knowledgeCards, orders } = useLocalAssets();
   const order = orders.find((item) => item.inquiry_id === inquiryId);
   const sample = inquiries.find((item) => item.id === sampleId);
@@ -127,6 +153,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
     ? deskStrategies({ ...analysis, pol: { value: "HKG", evidence_text: "HKG" } }, text, externalRoutes).flatMap(routeOptions) : [];
 
   function changeText(next: string, id = "") {
+    draftVersion.current++;
     setSampleId(id);
     setText(next);
     setResult(null);
@@ -140,11 +167,12 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
 
   async function analyze(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    draftVersion.current++;
     setAnalyzing(true);
     setError("");
     try {
       const response = await fetch("/api/analyze", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+        method: "POST", headers: { "Content-Type": "application/json", ...getUserAiHeaders() }, body: JSON.stringify({ text, tone }),
       });
       if (!response.ok) throw new Error();
       const data: AnalysisResult = await response.json();
@@ -158,6 +186,35 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
     } finally {
       setAnalyzing(false);
     }
+  }
+
+  async function mergeZhihu(ref: ZhihuRef, signal: AbortSignal) {
+    if (!analysis || !draft || !activeAnchor) throw new Error("请先解析询盘并保留双语草稿。");
+    if (Math.max(draft.en.trim().length, draft.zh.trim().length) > 6000) throw new Error("请将每份草稿缩短至 6,000 字符后重试。");
+    const version = draftVersion.current;
+    const inquirySummary = JSON.stringify({
+      ...Object.fromEntries((Object.keys(fieldNames) as (keyof typeof fieldNames)[]).flatMap((key) => {
+        const field = analysis[key];
+        return field && key !== "customer" ? [[fieldNames[key], field.value]] : [];
+      })),
+      待确认: analysis.missing_fields,
+      客户提问: result?.ai_insights?.customer_questions,
+    }).slice(0, 4000);
+    const response = await fetch("/api/ai/assist", {
+      method: "POST", signal, headers: { "Content-Type": "application/json", ...getUserAiHeaders() },
+      body: JSON.stringify({
+        action: "zhihu_merge", inquirySummary, anchorTitle: activeAnchor.aliases[0],
+        zhihuSummary: ref.summary.slice(0, 3000), currentDraftEn: draft.en, currentDraftZh: draft.zh,
+      }),
+    });
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.source === "none" && data.error === "未配置 AI 服务。"
+      ? "请在 API 设置中配置 Key，或使用本地采纳。原草稿已保留。" : data.error ?? "AI 融稿失败，原草稿已保留。");
+    if (signal.aborted || version !== draftVersion.current) throw new Error("草稿已更新，请重新融稿。");
+    draftVersion.current++;
+    setDraft({ en: data.mergedEn, zh: data.mergedZh });
+    setCopyStatus("");
+    return data.tip as string;
   }
 
   async function copyEnglish() {
@@ -181,6 +238,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
   }
 
   function adoptStrategy(en: string, zh: string) {
+    draftVersion.current++;
     setDraft((current) => current && {
       en: insertEnglishSnippet(current.en, en),
       zh: current.zh.includes(zh) ? current.zh : current.zh.replace(/\s*顺祝商祺！\s*$/, "") + `\n\n${zh}\n\n顺祝商祺！`,
@@ -227,12 +285,21 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
                 {inquiries.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
               </select>
             </label>
-            <label htmlFor="inquiry-text">英文邮件</label>
-            <Textarea id="inquiry-text" lang="en" rows={18} maxLength={20_000} value={text}
+            <div className={styles.inquiryActions}>
+              <label htmlFor="inquiry-text">英文邮件</label>
+              <Button variant="ghost" size="sm" disabled={!text || analyzing}
+                onClick={() => { changeText(""); inquiryEditor.current?.focus(); }}><Eraser size={14} />清空粘贴我的询盘</Button>
+            </div>
+            <Textarea id="inquiry-text" ref={inquiryEditor} lang="en" rows={18} maxLength={20_000} value={text}
               placeholder="Paste an inquiry email…" onChange={(event) => changeText(event.target.value)}
               disabled={analyzing} spellCheck={false} className={styles.email} />
             {error && <p className="error-text" role="alert">{error}</p>}
-            <Button type="submit" disabled={!text.trim() || analyzing}><ScanLine size={16} />{analyzing ? "解析中…" : result ? "重新解析" : "解析询盘"}</Button>
+            <div className={styles.inquiryActions}>
+              <label>回复语气 <select value={tone} disabled={analyzing} onChange={(event) => setTone(event.target.value as ReplyTone)}>
+                {(Object.keys(toneLabels) as ReplyTone[]).map((value) => <option key={value} value={value}>{toneLabels[value]}</option>)}
+              </select></label>
+              <Button type="submit" disabled={!text.trim() || analyzing}><ScanLine size={16} />{analyzing ? "解析中…" : result ? "重新解析" : "解析询盘"}</Button>
+            </div>
           </form>
         </Card>
         <Card>
@@ -240,19 +307,20 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
           {draft ? <div className={styles.editor}>
             <label htmlFor="reply-en">英文回复</label>
             <Textarea id="reply-en" lang="en" rows={10} value={draft.en} ref={englishDraft} disabled={analyzing} onCopy={guardManualCopy}
-              onChange={(event) => { setDraft({ ...draft, en: event.target.value }); setCopyStatus(""); }} />
+              onChange={(event) => { draftVersion.current++; setDraft({ ...draft, en: event.target.value }); setCopyStatus(""); }} />
             <Button variant="secondary" size="sm" onClick={copyEnglish} disabled={analyzing || !draft.en.trim()}>
               <Copy size={14} />复制英文回复
             </Button>
             {copyStatus && <p className="muted" role="status">{copyStatus}</p>}
             <label htmlFor="reply-zh">中文回复</label>
             <Textarea id="reply-zh" lang="zh-CN" rows={8} value={draft.zh} disabled={analyzing} onCopy={guardManualCopy}
-              onChange={(event) => setDraft({ ...draft, zh: event.target.value })} />
+              onChange={(event) => { draftVersion.current++; setDraft({ ...draft, zh: event.target.value }); }} />
           </div> : <p className="section-body muted">解析询盘后生成回复。</p>}
         </Card>
       </div>
 
       <div className={styles.stack}>
+        {result?.ai_insights && <Diagnosis insights={result.ai_insights} />}
         <Card>
           <div className="panel-heading"><h2><FileSearch size={17} />字段与证据</h2>{result && <Badge tone={result.mode === "demo" ? "warning" : "accent"}>{result.mode === "demo" ? "本地规则解析" : "模型解析"}</Badge>}</div>
           {!analysis ? (
@@ -335,7 +403,8 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
                 aria-pressed={anchorId === anchor.id} onClick={() => setAnchorId(anchor.id)}>{anchor.aliases[0]}</Button>)}
             </div>
             {activeAnchor && <ZhihuResults key={activeAnchor.id} anchor={activeAnchor} canAdopt={!!draft && !analyzing}
-              draft={draft?.en} onAdopt={(snippet) => {
+              draft={draft?.en} onMerge={mergeZhihu} canMerge={!!draft?.en.trim() && !!draft.zh.trim() && !analyzing} onAdopt={(snippet) => {
+                draftVersion.current++;
                 setDraft((current) => current && { ...current, en: insertEnglishSnippet(current.en, snippet) });
                 setCopyStatus("");
                 return "已写入当前英文草稿。";
