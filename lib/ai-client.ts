@@ -6,9 +6,11 @@ import { BlockList, isIP } from "node:net";
 import { z } from "zod";
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com/v1";
-const DEFAULT_MODEL = "deepseek-chat";
 const responseSchema = z.object({
-  choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
+  choices: z.array(z.object({
+    finish_reason: z.string().nullish(),
+    message: z.object({ content: z.string() }),
+  })).min(1),
 });
 const requestTimes = new Map<string, number[]>();
 const blocked = new BlockList();
@@ -127,13 +129,14 @@ export async function callAiJson({
   if (userKey && (!userBase || !userModel)) return { ok: false as const, source: "byok" as const, model: null, latencyMs: Date.now() - started, error: "自带 API Key 需要同时填写 Base URL 和 Model。" };
   const key = userKey || process.env.OPENAI_API_KEY?.trim();
   const source = userKey ? "byok" as const : key ? "server" as const : "none" as const;
-  const model = (userKey ? userModel : process.env.OPENAI_MODEL)?.trim() || DEFAULT_MODEL;
+  const base = (userKey ? userBase : process.env.OPENAI_BASE_URL)?.trim();
+  const endpoint = key ? completionUrl(base || DEFAULT_BASE_URL, Boolean(userKey)) : null;
+  const deepseek = endpoint?.hostname === "api.deepseek.com";
+  const model = (userKey ? userModel : process.env.OPENAI_MODEL)?.trim() || (deepseek ? "deepseek-flash" : "gpt-4o-mini");
   const details = () => ({ source, model: key && !model.includes(key) ? model : null, latencyMs: Date.now() - started });
   const fail = (error: string) => ({ ok: false as const, ...details(), error });
   if (!allowed(request)) return { ...fail("请求过于频繁，请稍后再试。"), reason: "rate_limited" as const };
   if (!key) return fail("未配置 AI 服务。");
-  const base = (userKey ? userBase : process.env.OPENAI_BASE_URL)?.trim();
-  const endpoint = completionUrl(base || DEFAULT_BASE_URL, Boolean(userKey));
   if (!endpoint) return fail(userKey ? publicUrlError : "服务端 AI 地址配置无效。");
 
   try {
@@ -144,18 +147,21 @@ export async function callAiJson({
       messages: [{ role: "system", content: system }, { role: "user", content: user }],
       max_tokens: maxTokens,
       response_format: { type: "json_object" },
+      ...(deepseek ? { thinking: { type: "disabled" } } : {}),
     });
     let result;
     if (userKey) {
       result = await requestPublicJson(endpoint, headers, body, signal);
     } else {
-      const response = await fetch(endpoint, { method: "POST", headers, body, signal, cache: "no-store", redirect: "error" });
+      const response = await fetch(endpoint.toString(), { method: "POST", headers, body, signal, cache: "no-store", redirect: "error" });
       result = { status: response.status, payload: response.ok ? await response.json() : undefined };
     }
     if (result.status < 200 || result.status >= 300) return fail(`AI 服务返回 HTTP ${result.status}。`);
     const parsed = responseSchema.safeParse(result.payload);
     if (!parsed.success) return fail("AI 服务返回格式无效。");
-    const content = parsed.data.choices[0].message.content.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, "$1");
+    const [choice] = parsed.data.choices;
+    if (choice.finish_reason && choice.finish_reason !== "stop") return fail("AI 服务返回不完整。");
+    const content = choice.message.content.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, "$1");
     const data: unknown = JSON.parse(content);
     const normalized = JSON.stringify(data);
     if ((!internalOutput && hasInternalLeak(normalized, forbiddenTerms)) || normalized.includes(key)) return fail("AI 返回内容包含内部字段。");

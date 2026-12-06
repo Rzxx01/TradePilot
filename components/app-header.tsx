@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { Archive, BookOpen, FlaskConical, Inbox, Radio, RotateCcw, Route } from "lucide-react";
 import { Badge, Button, Dialog } from "@/components/ui";
 import { ApiSettings } from "@/components/api-settings";
+import { ZhihuLoginControl } from "@/components/zhihu-login-control";
 import { resetDemoState, useLocalAssets } from "@/lib/local-store";
 import { modeEvent, type RunMode } from "@/lib/run-mode";
 
@@ -89,6 +90,7 @@ export function AppHeader() {
           <button className="asset-trigger" type="button" aria-haspopup="dialog" title="本地资产" onClick={() => { setError(""); setOpen(true); }}>
             <Archive size={15} /><span>本地资产</span><strong>{total}</strong>
           </button>
+          <ZhihuLoginControl />
         </div>
       </div>
       <Dialog open={open} onClose={closeAssets} title="本地资产">
