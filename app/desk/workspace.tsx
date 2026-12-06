@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Copy, Eraser, FileSearch, Inbox, Paperclip, ScanLine, Send, ShieldCheck, Ship } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Card, Dialog, Textarea } from "@/components/ui";
+import { MascotBadge } from "@/components/mascot-badge";
 import { ReviewCards } from "@/components/review-card";
 import { ZhihuResults } from "@/components/zhihu-results";
 import { getUserAiHeaders } from "@/lib/client-ai";
@@ -64,7 +65,7 @@ const scoreLabels = { completeness: "货况完整度", timing: "时效可行性"
 function Diagnosis({ insights }: { insights: AiInsights }) {
   return <section className={styles.diagnosis} aria-label="AI 询盘成单诊断卡">
     <div className={styles.diagnosisHeading}>
-      <h3>AI 询盘成单诊断卡</h3><p><strong>{insights.score}</strong> / 100</p>
+      <h3>AI 询盘成单诊断卡</h3><p>{insights.score >= 80 && <MascotBadge pose="cheer" />} <strong>{insights.score}</strong> / 100</p>
     </div>
     <dl className={styles.dimensions}>
       {(Object.keys(scoreLabels) as (keyof typeof scoreLabels)[]).map((key) => <div key={key}>
@@ -331,7 +332,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
                 {inquiries.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
               </select>
             </label>
-            <div className={styles.inquiryActions}>
+            <div className={styles.inquiryActions} data-tour-target="desk-inquiry">
               <label htmlFor="inquiry-text">英文邮件</label>
               <Button variant="ghost" size="sm" disabled={(!text && !attachments.length) || analyzing}
                 onClick={() => { changeText("", "", true); inquiryEditor.current?.focus(); }}><Eraser size={14} />清空粘贴我的询盘</Button>
@@ -355,6 +356,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
                 return <article className={styles.attachmentItem} key={id}>
                 <div className={styles.attachmentLine}>
                   <strong title={file.name}>{file.name}</strong>
+                  {status === "needs_manual_text" && <MascotBadge pose="alert" />}
                   <Badge tone={status === "parsed" ? "accent" : status === "rejected" ? "danger" : "warning"}>{attachmentStatusLabels[status]}</Badge>
                   <Button type="button" variant="ghost" size="sm" disabled={analyzing} aria-label={`移除附件 ${file.name}`}
                     onClick={() => setAttachments((current) => current.filter((item) => item.id !== id))}>移除</Button>
@@ -385,7 +387,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
           </form>
         </Card>
         <Card>
-          <div className="panel-heading"><h2 ref={draftHeading} tabIndex={-1}><Send size={17} />双语回复草稿</h2></div>
+          <div className="panel-heading" data-tour-target="desk-reply"><h2 ref={draftHeading} tabIndex={-1}><Send size={17} />双语回复草稿</h2></div>
           {draft ? <div className={styles.editor}>
             <label htmlFor="reply-en">英文回复</label>
             <Textarea id="reply-en" lang="en" rows={10} value={draft.en} ref={englishDraft} disabled={analyzing} onCopy={guardManualCopy}
@@ -404,10 +406,14 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
       <div className={styles.stack}>
         {result?.ai_insights && <Diagnosis insights={result.ai_insights} />}
         <Card>
-          <div className="panel-heading"><h2><FileSearch size={17} />字段与证据</h2>{result && <Badge tone={result.mode === "demo" ? "warning" : "accent"}>{result.mode === "demo" ? "本地规则解析" : "模型解析"}</Badge>}</div>
+          <div className="panel-heading" data-tour-target="desk-analysis"><h2><FileSearch size={17} />字段与证据</h2>
+            {analyzing && result && <MascotBadge pose="carry" animate />}
+            {result && <Badge tone={result.mode === "demo" ? "warning" : "accent"}>{result.mode === "demo" ? "本地规则解析" : "模型解析"}</Badge>}
+          </div>
           {!analysis ? (
             <div className={styles.empty}>
-              <FileSearch size={22} aria-hidden="true" />
+              <MascotBadge pose={analyzing ? "carry" : "wave"} size="md" animate={analyzing}
+                bubble={analyzing ? undefined : "贴入邮件，也可拖放 PDF 或截图。"} />
               <p>{analyzing ? "正在核对询盘字段…" : "等待解析"}</p>
               <span>起讫地 · 品名 · 件重尺 · 货好日 · 贸易条款</span>
             </div>
@@ -438,7 +444,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
           )}
         </Card>
         <Card>
-          <div className="panel-heading"><h2><ShieldCheck size={17} />歧义与风险</h2>{result && <Badge tone={result.risk.level === "high" ? "danger" : result.risk.level === "medium" ? "warning" : "accent"}>{{ high: "高风险", medium: "待人工核验", low: "低风险" }[result.risk.level]}</Badge>}</div>
+          <div className="panel-heading"><h2><ShieldCheck size={17} />歧义与风险 {result?.risk.level === "high" && <MascotBadge pose="alert" />}</h2>{result && <Badge tone={result.risk.level === "high" ? "danger" : result.risk.level === "medium" ? "warning" : "accent"}>{{ high: "高风险", medium: "待人工核验", low: "低风险" }[result.risk.level]}</Badge>}</div>
           <div className="section-body">
             {!result && <p className="muted">日期、单位、合规与邮件线索</p>}
             {result && !result.risk.findings.length && !result.analysis.warnings.length && <p className="muted">暂无命中项。</p>}
@@ -459,7 +465,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
 
       <div className={styles.rail}>
         <Card>
-          <div className="panel-heading"><h2><Ship size={17} />航线资源</h2><Link href="/hub" className="inline-action">查看资源库 <ArrowRight size={13} /></Link></div>
+          <div className="panel-heading" data-tour-target="desk-routes"><h2><Ship size={17} />航线资源</h2><Link href="/hub" className="inline-action">查看资源库 <ArrowRight size={13} /></Link></div>
           <RouteMap origin={analysis?.pol?.value} destinations={analysis?.pod?.value} pending={routeNeedsConfirmation} />
           {!analysis && <ul className={styles.routeList}>{products.slice(0, 2).map((product, i) => <RouteLine key={product.id} product={product} main={!i} />)}</ul>}
           {analysis && !routeNeedsConfirmation && !missingContainer && !strategies.length && <p className="section-body muted">确认运输方式和起讫地后可查询航线。</p>}
@@ -477,7 +483,7 @@ export function DeskWorkspace({ inquiries, products, anchors }: {
           {oceanBackup.length > 0 && <section className={styles.lane}><h3 className={styles.laneTitle}>海运备选 · 待核箱型</h3><ul className={styles.routeList}>{oceanBackup.map((product) => <RouteLine key={product.id} product={product} />)}</ul></section>}
         </Card>
         <section className="panel" ref={knowledge}>
-          <div className="panel-heading"><h2><BookOpen size={17} />前辈怎么说</h2></div>
+          <div className="panel-heading"><h2><BookOpen size={17} />前辈怎么说</h2><MascotBadge pose="scan" /></div>
           <div className={styles.knowledge}>
             <ReviewCards cards={routeNeedsConfirmation ? [] : matchingReviews(knowledgeCards, inquiryScenes(analysis))} />
             <div className={styles.anchorList}>

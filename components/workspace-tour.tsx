@@ -1,45 +1,55 @@
 "use client";
 
 import { CircleHelp } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Button, Dialog } from "@/components/ui";
+import { MascotBadge, type DockyPose } from "@/components/mascot-badge";
 
 type TourRoute = "desk" | "simulator" | "hub" | "timeline";
-type Tour = { title: string; steps: { title: string; body: string }[] };
+type TourStep = { title: string; body: string; target: string; fallback?: string };
+type Tour = { title: string; steps: TourStep[] };
+type Rect = { top: number; left: number; width: number; height: number };
+type Position = { top: number; left: number };
 
 const skipAllKey = "tradepilot.tour.skip_all";
+const poses: DockyPose[] = ["wave", "scan", "alert", "carry", "cheer"];
 const tours: Record<TourRoute, Tour> = {
   desk: {
     title: "询盘工作台",
     steps: [
-      { title: "贴入或切换样本", body: "在输入区粘贴客户邮件，或从测试询盘切换一条样本。" },
-      { title: "看证据和成单信号", body: "解析后核对原文证据、成单评分、待确认字段和前辈怎么说。" },
-      { title: "分清对外和对内", body: "双语回信用于客户沟通，协查信息和主管特批只留在内部流程。" },
+      { title: "询盘原文与输入区", body: "粘贴客户邮件、切换测试询盘，或拖入 PDF 与截图。", target: "desk-inquiry" },
+      { title: "解析与 AI 诊断", body: "解析后查看字段证据、待确认项和成单诊断。模型不可用时仍可用本地规则。", target: "desk-analysis" },
+      { title: "航线资源与内部策略", body: "这里查看航线、报价策略和内部协查或主管特批，内部信息不要直接发给客户。", target: "desk-routes" },
+      { title: "对外双语回信", body: "英文和中文草稿用于客户沟通，发送前核对确认条件，内部审批只留在工作流内。", target: "desk-reply" },
     ],
   },
   simulator: {
     title: "出海实战沙盘",
     steps: [
-      { title: "看 6 阶段轨迹", body: "沿着进度条完成接询盘、核货况、匹配方案、谈价、订舱和复盘。" },
-      { title: "和 Jordan 对话", body: "用输入框回复采购经理，观察规则拦截，并在拦截后让 AI 帮你合规改写。" },
-      { title: "结束并复盘", body: "结束演练查看客观评分、AI 带教点评、原话改写和可保存的经验卡。" },
+      { title: "六阶段轨迹", body: "沿着进度条完成接询盘、核货况、匹配方案、谈价、订舱和复盘。", target: "simulator-stages" },
+      { title: "采购对话区", body: "在这里和 Jordan 对话，所有发送内容都会经过原有规则检查。", target: "simulator-dialogue" },
+      { title: "拦截后的合规改写", body: "发送触发拦截后，改写入口会出现在回复框下方。核对建议后再手动发送。", target: "simulator-rewrite", fallback: "simulator-composer" },
+      { title: "操作与待核项", body: "根据货况推进操作，补齐待核字段和核验提醒。", target: "simulator-operations", fallback: "simulator-stages" },
+      { title: "结束复盘与经验卡", body: "结束演练后查看评分、AI 带教点评、原话改写和可保存的经验卡。", target: "simulator-review", fallback: "simulator-finish" },
     ],
   },
   hub: {
     title: "知识与外部资源库",
     steps: [
-      { title: "粘贴同行报价", body: "在外部航线表单中粘贴报价，让 AI 先填入可识别字段。" },
-      { title: "核对后保存航线", body: "人工核对港口、费用、日期、供应商范围后，再保存为本地资源。" },
-      { title: "查看资源和知识卡", body: "在航线、知识卡和前辈怎么说之间切换，回到工作台继续处理。" },
+      { title: "航线筛选与对比", body: "在航线资源视图按运输方式或关键词筛选，再对比时效和指导价。", target: "hub-compare", fallback: "hub-views" },
+      { title: "录入外部航线", body: "点击这里打开录入表单，粘贴同行报价后让 AI 填表，再人工核对。", target: "hub-route-entry" },
+      { title: "航线资源表", body: "在航线资源视图核对港口、服务、日期、箱型和费用。", target: "hub-route-table", fallback: "hub-views" },
+      { title: "前辈怎么说与知识卡", body: "在知识卡视图查看前辈经验，再回到工作台继续处理。", target: "hub-knowledge", fallback: "hub-views" },
     ],
   },
   timeline: {
     title: "履约时间线",
     steps: [
-      { title: "选择订单或演示单", body: "从订单下拉框选择已成交订单，或载入订舱演示单。" },
-      { title: "登记节点和凭据", body: "按实际时间登记履约节点和凭据，并选择凭据是否可用于对客播报。" },
-      { title: "生成播报和复盘", body: "生成双语进度播报，核对计划与实际，再生成复盘和经验卡草稿。" },
+      { title: "订单与运输计划", body: "从这里选择订单或载入订舱演示单，先核对 ETD、ETA 和运输计划。", target: "timeline-order" },
+      { title: "节点登记与凭据白名单", body: "登记实际节点和凭据，并明确哪些凭据允许用于对客播报。", target: "timeline-execution" },
+      { title: "对客进度播报", body: "选定订单后，可按计划和实际节点生成双语播报，再人工核对。", target: "timeline-progress", fallback: "timeline-order" },
+      { title: "单票复盘与经验卡", body: "有实际记录后生成复盘，核对公开内容并保存可复用经验卡。", target: "timeline-review" },
     ],
   },
 };
@@ -52,6 +62,36 @@ function writeFlag(key: string) {
   try { window.localStorage.setItem(key, "1"); } catch {}
 }
 
+function findTarget({ target, fallback }: TourStep) {
+  for (const name of [target, fallback]) {
+    if (!name) continue;
+    const element = document.querySelector<HTMLElement>(`[data-tour-target="${name}"]`);
+    if (element?.offsetWidth && element.offsetHeight) return element;
+  }
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), Math.max(min, max));
+}
+
+function placeCard(rect: Rect, width: number, height: number): Position | null {
+  const margin = 14;
+  const topMargin = 76;
+  const gap = 16;
+  const viewportWidth = document.documentElement.clientWidth;
+  const viewportHeight = window.innerHeight;
+  const left = clamp(rect.left + (rect.width - width) / 2, margin, viewportWidth - width - margin);
+  if (rect.top + rect.height + gap + height <= viewportHeight - margin) return { top: Math.max(topMargin, rect.top + rect.height + gap), left };
+  if (rect.top - gap - height >= topMargin) return { top: rect.top - gap - height, left };
+  if (rect.left + rect.width + gap + width <= viewportWidth - margin) {
+    return { top: clamp(rect.top, topMargin, viewportHeight - height - margin), left: rect.left + rect.width + gap };
+  }
+  if (rect.left - gap - width >= margin) {
+    return { top: clamp(rect.top, topMargin, viewportHeight - height - margin), left: rect.left - gap - width };
+  }
+  return null;
+}
+
 export function WorkspaceTour() {
   const route = usePathname().split("/")[1] as TourRoute;
   const tour = tours[route];
@@ -59,13 +99,68 @@ export function WorkspaceTour() {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
   const [ready, setReady] = useState(false);
-  const current = useMemo(() => tour?.steps[step], [tour, step]);
+  const [layout, setLayout] = useState<{ step: TourStep; rect: Rect; position: Position } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  const current = tour?.steps[step];
 
   useEffect(() => {
     setReady(true);
     setStep(0);
     setOpen(Boolean(tour && !readFlag(skipAllKey) && !readFlag(seenKey)));
   }, [route, seenKey, tour]);
+
+  useEffect(() => {
+    if (open) wasOpen.current = true;
+    else if (wasOpen.current) {
+      wasOpen.current = false;
+      const frame = requestAnimationFrame(() => triggerRef.current?.focus());
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !current) return;
+    let frame = 0;
+    let needsScroll = false;
+    const refresh = (scroll = false) => {
+      needsScroll ||= scroll;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const shouldScroll = needsScroll;
+        needsScroll = false;
+        const element = findTarget(current);
+        const card = cardRef.current;
+        if (!element || !card) { setLayout(null); return; }
+        if (shouldScroll) element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+        const bounds = element.getBoundingClientRect();
+        const top = Math.max(0, bounds.top);
+        const left = Math.max(0, bounds.left);
+        const width = Math.min(document.documentElement.clientWidth, bounds.right) - left;
+        const height = Math.min(window.innerHeight, bounds.bottom) - top;
+        const rect = { top, left, width, height };
+        const position = width > 1 && height > 1 ? placeCard(rect, card.offsetWidth, card.offsetHeight) : null;
+        setLayout(position ? { step: current, rect, position } : null);
+      });
+    };
+    const onScroll = () => refresh();
+    const onResize = () => refresh(true);
+    const observer = new ResizeObserver(onScroll);
+    if (cardRef.current) observer.observe(cardRef.current);
+    const element = findTarget(current);
+    if (element) observer.observe(element);
+    refresh(true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [current, open]);
 
   if (!tour || !ready || !current) return null;
 
@@ -80,22 +175,30 @@ export function WorkspaceTour() {
     setOpen(false);
   }
 
+  const spotlight = layout?.step === current ? layout : null;
   return <div className="workspace-tour">
-    <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => { setStep(0); setOpen(true); }}>
-      <CircleHelp size={15} aria-hidden="true" />使用指引
+    <Button ref={triggerRef} variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => { setStep(0); setOpen(true); }}>
+      <CircleHelp size={15} aria-hidden="true" />使用指引 <MascotBadge pose="wave" />
     </Button>
-    <Dialog open={open} onClose={() => setOpen(false)} title={`使用指引 · ${tour.title}`}>
-      <div className="tour-progress" role="status" aria-live="polite">步骤 {step + 1} / {tour.steps.length}</div>
-      <section className="tour-step" aria-labelledby="tour-step-title">
-        <h3 id="tour-step-title">{current.title}</h3>
-        <p>{current.body}</p>
-      </section>
-      <div className="tour-actions">
-        <Button variant="secondary" size="sm" disabled={step === 0} aria-label="上一步" onClick={() => setStep((value) => value - 1)}>上一步</Button>
-        {step < tour.steps.length - 1
-          ? <Button size="sm" aria-label="下一步" onClick={() => setStep((value) => value + 1)}>下一步</Button>
-          : <Button size="sm" aria-label="我已了解，下次不再弹出" onClick={finish}>我已了解（下次不再自动弹出）</Button>}
-        <Button variant="ghost" size="sm" className="tour-skip" onClick={skipAll}>全站跳过全部引导</Button>
+    <Dialog className="tour-dialog" open={open} onClose={() => setOpen(false)} title={`使用指引 · ${tour.title}`}>
+      {spotlight ? <div className="tour-spotlight" aria-hidden="true" style={spotlight.rect} />
+        : <div className="tour-dim" aria-hidden="true" />}
+      <div ref={cardRef} className={`tour-card${spotlight ? "" : " tour-card-centered"}`} style={spotlight?.position}>
+        <div className="tour-progress" role="status" aria-live="polite">步骤 {step + 1} / {tour.steps.length}</div>
+        <section className="tour-step" aria-labelledby="tour-step-title">
+          <div className="tour-step-header">
+            <MascotBadge pose={poses[step]} size="md" />
+            <h3 id="tour-step-title">{current.title}</h3>
+          </div>
+          <p>{current.body}</p>
+        </section>
+        <div className="tour-actions">
+          <Button variant="secondary" size="sm" disabled={step === 0} aria-label="上一步" onClick={() => setStep((value) => value - 1)}>上一步</Button>
+          {step < tour.steps.length - 1
+            ? <Button size="sm" aria-label="下一步" onClick={() => setStep((value) => value + 1)}>下一步</Button>
+            : <Button size="sm" aria-label="我已了解，下次不再弹出" onClick={finish}>我已了解（下次不再自动弹出）</Button>}
+          <Button variant="ghost" size="sm" className="tour-skip" onClick={skipAll}>全站跳过全部引导</Button>
+        </div>
       </div>
     </Dialog>
   </div>;

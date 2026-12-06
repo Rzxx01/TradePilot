@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { PlugZap, Save, Settings2, Trash2 } from "lucide-react";
 import { emptyUserAiConfig, getUserAiConfig, getUserAiHeaders, saveUserAiConfig, subscribeUserAiConfig, type UserAiConfig } from "@/lib/client-ai";
 import { Button, Dialog, Input } from "@/components/ui";
+import { MascotBadge } from "@/components/mascot-badge";
 
 const PROVIDERS = [
   ["DeepSeek", "https://api.deepseek.com/v1", "deepseek-flash"],
@@ -103,6 +104,8 @@ export function ApiSettings() {
     </Button>
     <Dialog open={open} onClose={() => setOpen(false)} title="API 设置">
       <div className="api-guide">
+        <MascotBadge pose={status.startsWith("连接成功") ? "cheer" : "wave"} size="md"
+          bubble="Key 只保存在当前浏览器，请求时由服务端转发，服务端不留存。" />
         <p><strong>3 步接入</strong></p>
         <ol>
           <li>选择或填写你的服务商。</li>
