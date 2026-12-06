@@ -306,6 +306,15 @@ test("EXW city routes preserve bilingual packing details and ask for the missing
   }
 });
 
+test("an EXW city route written with 'to' preserves alternatives without choosing an origin terminal", () => {
+  const route = "EXW Guangzhou/Shenzhen to Dublin Ireland";
+  const analysis = analyzeLocally({ body: route + "\nPickup: Industrial park in Guangzhou (detailed address omitted)." });
+  assert.deepEqual(analysis.destination_location, { value: "Dublin Ireland", evidence_text: route });
+  assert.equal(analysis.pol, null);
+  assert.equal(analysis.pod, null);
+  assert.match(draftInquiryReply(analysis).en, /ocean freight or air freight for delivery to Dublin Ireland/);
+});
+
 test("door-to-door air parses place labels and a package multiplier with plural cm", async () => {
   process.env.OPENAI_API_KEY = "";
   const body = [
@@ -323,6 +332,7 @@ test("door-to-door air parses place labels and a package multiplier with plural 
   assert.deepEqual(analysis.dimensions?.value, { length: 50, width: 50, height: 30, unit: "cm" });
   assert.equal(analysis.volume?.value.amount, 0.375);
   assert.equal(analysis.chargeable_weight_kg?.value, 150);
+  assert.match(draft.en, /5 packages and 150 kg gross, with each measuring 50 × 50 × 30 cm/);
   assert.match(draft.en, /full delivery address/);
   assert.doesNotMatch(draft.en, /How many cartons|length, width, and height|port or airport/);
 });
@@ -357,6 +367,175 @@ test("a delimited packing list flags a mode conflict and keeps its gross weight 
   assert.equal(grounded.service_options, null);
   assert.equal(grounded.quote_requests, null);
   assert.equal(analyzeLocally({ body: "NW 80 kg" }).gross_weight, null);
+});
+
+test("an amended shipment keeps the latest packing details together", () => {
+  const subject = "Air freight from SZX to DXB, 2 boxes, 60 x 70 x 30 cm, 220 kg";
+  const history = "\n\n-----Original Message-----\nTotal: 2 boxes, 60 x 70 x 30 cm, 220 kg and 0.252 CBM.";
+  const incomplete = analyzeLocally({ subject, body: "Please revise the shipment to 3 boxes, total 420 kg." + history });
+  assert.equal(incomplete.transport_mode?.value, "air");
+  assert.deepEqual(incomplete.pieces, { value: 3, evidence_text: "3 boxes" });
+  assert.equal(incomplete.gross_weight?.value.amount, 420);
+  assert.equal(incomplete.dimensions, null);
+  assert.equal(incomplete.volume, null);
+  assert.equal(incomplete.chargeable_weight_kg, null);
+  assert.ok(incomplete.missing_fields.includes("单件尺寸及单位"));
+  assert.doesNotMatch(draftInquiryReply(incomplete).en, /How many cartons|What is the total gross weight/);
+
+  const complete = analyzeLocally({ subject, body: "Updated shipment: 3 boxes, 40 x 30 x 20 cm. Total gross weight 420 kg." + history });
+  assert.equal(complete.volume?.value.amount, 0.072);
+  assert.equal(complete.chargeable_weight_kg?.value, 420);
+  assert.doesNotMatch(complete.chargeable_weight_kg?.evidence_text ?? "", /220 kg|Original Message/);
+});
+
+test("the total transport carton count excludes pieces per carton", () => {
+  const body = "Air freight. Packing: 20pcs/carton. Total: 10 CARTONS. Gross weight: 160 kg.";
+  const analysis = analyzeLocally({ body });
+  assert.deepEqual(analysis.pieces, { value: 10, evidence_text: "10 CARTONS" });
+  assert.equal(analyzeLocally({ body: body.replace(" Total: 10 CARTONS.", "") }).pieces, null);
+});
+
+test("a same-PO packing-list heading preserves the distinction between mail and packing mode", () => {
+  const body = "客户邮件（S05）\nPlease quote air-freight / courier from China to Dubai.\n同 PO 箱单（S09）\nShipping route: Shanghai to Dubai by sea freight.\nTotal: 4 cartons / 1 pallet, NW 80 kg, GW 96 kg.";
+  const analysis = analyzeLocally({ body });
+  assert.equal(analysis.transport_mode, null);
+  assert.deepEqual(analysis.service_options?.value, ["air", "courier"]);
+  assert.equal(analysis.warnings.find(({ code }) => code === "transport_conflict")?.evidence_text, body);
+  assert.deepEqual(analysis.gross_weight, { value: { amount: 96, unit: "kg" }, evidence_text: "GW 96 kg" });
+  assert.match(draftInquiryReply(analysis).en, /while the packing list mentions sea freight/);
+});
+
+test("a packing table identifies the cartons and both sizes without counting the products as packages", async () => {
+  process.env.OPENAI_API_KEY = "";
+  const body = [
+    "Please share your best air rates to Dubai.",
+    "No. | Specification | Quantity | Qty / Carton | Package Size (mm) | G.W. / KGS",
+    "1 | plug | 100 | 5 | 720*360*250, 20pcs/carton | 45",
+    "2 | socket | 100 | 5 | 550*450*360, 20pcs/carton | 88",
+    "Total: 10 CARTONS ; 133KG ; 0.77CBM",
+  ].join("\n");
+  const { mode, analysis, draft } = await postInquiry(body);
+  assert.equal(mode, "demo");
+  assert.equal(analysis.transport_mode?.value, "air");
+  assert.deepEqual(analysis.destination_location, { value: "Dubai", evidence_text: "air rates to Dubai" });
+  assert.match(draft.en, /preferred arrival airport in Dubai/);
+  assert.deepEqual(analysis.pieces, { value: 10, evidence_text: "10 CARTONS" });
+  assert.equal(analysis.commodity?.value, "plug / socket");
+  assert.deepEqual(analysis.dimension_groups?.map(({ value }) => value), [
+    { pieces: 5, length: 72, width: 36, height: 25, unit: "cm" },
+    { pieces: 5, length: 55, width: 45, height: 36, unit: "cm" },
+  ]);
+  assert.equal(analysis.gross_weight?.value.amount, 133);
+  assert.ok(analysis.dimension_groups?.every(({ evidence_text }) => body.includes(evidence_text)));
+  const differentItemCount = analyzeLocally({ body: body.replace("socket | 100", "socket | 80") });
+  assert.equal(differentItemCount.dimension_groups, undefined);
+  assert.ok(differentItemCount.missing_fields.includes("单件尺寸及单位"));
+  assert.deepEqual(analyzeLocally({ body: "3 boxes\nDimensions (mm): 950×750×700" }).dimensions, {
+    value: { length: 95, width: 75, height: 70, unit: "cm" }, evidence_text: "Dimensions (mm): 950×750×700",
+  });
+});
+
+test("each multiplier-prefixed size contributes its quantity to the full shipment", () => {
+  const body = "Updated cargo details: air shipment.\n5 X 38*36*20 cms.\n1 X 25*25*20 cms.\nTotal 6 boxes – 177 kgs.";
+  const analysis = analyzeLocally({ body });
+  assert.equal(analysis.pieces?.value, 6);
+  assert.deepEqual(analysis.dimension_groups?.map(({ value }) => value.pieces), [5, 1]);
+  assert.equal(analysis.volume?.value.amount, 0.1493);
+  assert.equal(analysis.chargeable_weight_kg?.value, 177);
+  assert.match(draftInquiryReply(analysis).en, /6 boxes and 177 kg gross, with 5 boxes measuring 38 × 36 × 20 cm and 1 box measuring 25 × 25 × 20 cm/);
+  assert.match(draftInquiryReply(analysis).zh, /共 6 箱，毛重 177 kg，5 箱为 38 × 36 × 20 cm，1 箱为 25 × 25 × 20 cm/);
+  const mismatch = analyzeLocally({ body: body.replace("6 boxes", "7 boxes") });
+  assert.doesNotMatch(draftInquiryReply(mismatch).en, /boxes measuring|box measuring/);
+});
+
+test("a revised inquiry inherits only the explicitly preserved locations and cargo-ready date", () => {
+  const subject = "Re: 2 crates / EXW Ningbo to Long Beach";
+  const current = "Quick correction: use these figures for ocean LCL. 3 crates, total gross weight 420 kg.\n"
+    + "95 cm x75cm x70 cm each. The pickup address, destination and cargo-ready date still apply.\n";
+  const history = "-----Original Message-----\nSubject: EXW Ningbo to Seattle\nEXW Ningbo to Long Beach, 2 crates, total gross weight 280 kg.\n"
+    + "Pickup: Beilun District, Ningbo, China.\n"
+    + "2 crates at 100 x 80 x 60 cm. Cargo ready 2026-12-19.";
+  const analysis = analyzeLocally({ subject, body: current + history });
+  assert.equal(analysis.pieces?.value, 3);
+  assert.equal(analysis.gross_weight?.value.amount, 420);
+  assert.deepEqual(analysis.dimensions?.value, { length: 95, width: 75, height: 70, unit: "cm" });
+  assert.deepEqual(analysis.cargo_ready_date, { value: "2026-12-19", evidence_text: "Cargo ready 2026-12-19" });
+  assert.deepEqual(analysis.pickup_location, { value: "Beilun District, Ningbo, China.", evidence_text: "Pickup: Beilun District, Ningbo, China." });
+  assert.equal(analysis.destination_location?.value, "Long Beach");
+  assert.equal(analysis.ocean_load?.value, "lcl");
+  assert.ok(!analysis.missing_fields.includes("箱型与箱量"));
+  assert.match(draftInquiryReply(analysis).en, /full street address and postcode/);
+  assert.doesNotMatch(draftInquiryReply(analysis).en, /What container type|cargo-ready date|full EXW pickup address|280 kg/);
+  const noCarry = current.replace("The pickup address, destination and cargo-ready date still apply.", "The destination still applies.");
+  const destinationOnly = analyzeLocally({ subject, body: noCarry + history });
+  assert.equal(destinationOnly.cargo_ready_date, null);
+  assert.equal(destinationOnly.pickup_location, null);
+  const changed = analyzeLocally({ subject, body: current + "Pickup: Dock 1, 7 Industrial Road, Ningbo 315800.\nDestination: Seattle.\n" + history });
+  assert.match(changed.pickup_location?.value ?? "", /7 Industrial Road/);
+  assert.equal(changed.destination_location?.value, "Seattle.");
+  assert.ok(!changed.missing_fields.includes("提货地址"));
+  const relative = analyzeLocally({ subject, body: current + "Cargo ready tomorrow.\n" + history });
+  assert.equal(relative.cargo_ready_date?.value, "tomorrow");
+  assert.ok(relative.missing_fields.includes("明确的货好日"));
+  assert.match(draftInquiryReply(relative).en, /“tomorrow”[^\n]*YYYY-MM-DD/);
+});
+
+test("parallel air and ocean options keep both routes as evidence without creating a single lane", () => {
+  const air = "Option 1: air freight from PVG to Los Angeles International Airport.";
+  const sea = "Option 2: ocean LCL from Shanghai to Long Beach.";
+  const analysis = analyzeLocally({ body: `Quote both options.\n${air}\n${sea}\n3 crates, total gross weight 360 kg.` });
+  assert.equal(analysis.transport_mode, null);
+  assert.equal(analysis.pol, null);
+  assert.equal(analysis.pod, null);
+  assert.equal(analysis.chargeable_weight_kg, null);
+  assert.deepEqual(analysis.service_options, { value: ["air", "ocean"], evidence_text: `${air}\n${sea}` });
+  assert.equal(analysis.ocean_load?.value, "lcl");
+  assert.ok(!analysis.missing_fields.some((field) => ["运输方式", "起运港／机场", "目的港／机场", "箱型与箱量"].includes(field)));
+  assert.match(draftInquiryReply(analysis).en, /check the requested service options separately/);
+  assert.match(draftInquiryReply(analysis).zh, /分别核查您询问的运输方案/);
+});
+
+test("only packing attached to the requested PO can supply cargo fields or a transport conflict", async () => {
+  process.env.OPENAI_API_KEY = "";
+  const current = "Please quote air-freight / courier from China to Dubai for PO TP-761. NON STACKABLE.";
+  const packing = "Attachment extract – Commercial Packing List (PO TP-761)\n"
+    + "Mode of shipment: SEA FREIGHT\nTotal: 4 cartons / 1 pallet, N.W. 80 kg, G.W. 96 kg, 0.85 CBM.";
+  const { analysis: same } = await postInquiry(current + "\n" + packing);
+  assert.equal(same.transport_mode, null);
+  assert.equal(same.pieces?.value, 4);
+  assert.deepEqual(same.gross_weight, { value: { amount: 96, unit: "kg" }, evidence_text: "G.W. 96 kg" });
+  assert.equal(same.stackable?.value, false);
+  assert.equal(same.warnings.find(({ code }) => code === "transport_conflict")?.evidence_text, current + "\n" + packing);
+  assert.equal(analyzeLocally({ body: "N.W. 80 kg" }).gross_weight, null);
+
+  const unrelated = { body: current + "\n" + packing.replace("TP-761", "TP-999") + "\nCommodity: Garden tools." };
+  const { analysis: ignored } = await postInquiry(unrelated.body);
+  assert.equal(ignored.gross_weight, null);
+  assert.equal(ignored.pieces, null);
+  assert.equal(ignored.volume, null);
+  assert.equal(ignored.commodity, null);
+  assert.ok(!ignored.warnings.some(({ code }) => code === "transport_conflict"));
+  assert.equal(groundInquiryDetails(unrelated, {
+    service_options: { value: ["ocean"], evidence_text: "Mode of shipment: SEA FREIGHT" },
+  }).service_options, null);
+});
+
+test("a transport report supplies no quotation mode and an event request keeps its purpose in both drafts", () => {
+  const pickup = "Pick up address: Factory address for collection: Tech Park, Yongxiu County, Jiujiang.**";
+  const body = "Please advise your rate.\n" + pickup + "\nAOD: Qatar airport\nWeight: 2100 kg.\n"
+    + "Comm: Consigment 56 × lead acid batteries HS code: 8507200000\nPlease advise routing and vessel.\n"
+    + "--- Sea transport report (extract) ---\nBy Sea. Weight: 100 kg.\n--- MSDS (extract) ---\nReference sample.";
+  const analysis = analyzeLocally({ body });
+  assert.equal(analysis.transport_mode, null);
+  assert.equal(analysis.gross_weight?.value.amount, 2100);
+  assert.equal(analysis.destination_location?.value, "Qatar airport");
+  assert.deepEqual(analysis.pickup_location, { value: "Tech Park, Yongxiu County, Jiujiang.", evidence_text: pickup });
+  assert.equal(analysis.commodity?.value, "lead acid batteries");
+  assert.ok(analysis.missing_fields.includes("运输方式"));
+  assert.match(draftInquiryReply(analysis).en, /which documents are applicable to these batteries/);
+  const options = analyzeLocally({ body: "Can you match this rate? Could you confirm space before our April 12 event?" });
+  assert.match(draftInquiryReply(options).en, /space is available before your event/);
+  assert.match(draftInquiryReply(options).zh, /匹配您提到的报价[\s\S]*活动前落实舱位/);
 });
 
 test("M4 DeepSeek supplements grounded details and keeps deterministic facts and draft guardrails", async (t) => {
