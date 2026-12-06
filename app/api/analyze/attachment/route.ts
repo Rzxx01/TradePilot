@@ -46,10 +46,19 @@ export async function POST(request: Request) {
 
   try {
     const extracted = await extractAttachments(files, request, manualTexts);
-    const blocks = extracted.flatMap(({ text: value, result }) => value
-      ? [`--- Attachment: ${result.name} ---\n${value}`] : []);
-    const attachment_results = extracted.map(({ result }) => result);
-    const assembled = [text.trim(), ...blocks].filter(Boolean).join("\n\n").slice(0, MAX_INPUT);
+    let assembled = text.trim();
+    const attachment_results = extracted.map(({ text: value, result }) => {
+      if (!value) return result;
+      const heading = `${assembled ? "\n\n" : ""}--- Attachment: ${result.name} ---\n`;
+      const available = MAX_INPUT - assembled.length - heading.length;
+      if (value.length <= available) {
+        assembled += heading + value;
+        return result;
+      }
+      const lastFullLine = available > 0 ? value.lastIndexOf("\n", available) : -1;
+      if (lastFullLine > 0) assembled += heading + value.slice(0, lastFullLine);
+      return { ...result, status: "partial" as const, note: "正文与提取文字合计超过 20,000 字符。请缩短正文或附件后重新解析。" };
+    });
     if (!assembled) {
       const analysis = analyzeLocally({ body: "" });
       return respond({ mode: "demo", analysis, risk: { level: "low", findings: [] },
