@@ -1,5 +1,8 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import type { Metadata } from "next";
 import { AppHeader } from "@/components/app-header";
+import { DockyPet } from "@/components/docky-pet";
 import { MainContent } from "@/components/ui";
 import "./globals.css";
 
@@ -10,11 +13,13 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const has3dModel = existsSync(path.join(process.cwd(), "public/assets/mascot/docky.glb"));
   return (
     <html lang="zh-CN">
       <body>
         <AppHeader />
         <MainContent>{children}</MainContent>
+        <DockyPet has3dModel={has3dModel} />
       </body>
     </html>
   );
