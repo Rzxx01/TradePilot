@@ -18,7 +18,7 @@ export default function DockyModel({ paused }: { paused: boolean }) {
     return () => model.removeEventListener("load", sync);
   }, [paused]);
 
-  return <model-viewer ref={viewer} src="/assets/mascot/docky.glb" poster="/assets/mascot/docky-wave.svg"
+  return <model-viewer ref={viewer} src="/assets/mascot/docky.glb" poster="/assets/mascot/docky-3d.png"
     alt="Docky" camera-controls="" disable-zoom="" disable-pan="" camera-orbit="0deg 75deg auto"
     touch-action="pan-y" autoplay={!paused} tabIndex={-1} />;
 }

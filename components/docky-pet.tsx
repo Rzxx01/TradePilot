@@ -14,7 +14,7 @@ import styles from "./docky-pet.module.css";
 
 const DockyModel = dynamic(() => import("./docky-model"), {
   ssr: false,
-  loading: () => <Image src="/assets/mascot/docky-wave.svg" alt="" fill sizes="140px" />,
+  loading: () => <Image src="/assets/mascot/docky-3d.png" alt="" fill sizes="140px" unoptimized />,
 });
 const routes: Record<string, DockyRoute | undefined> = {
   "/": "home", "/desk": "desk", "/simulator": "simulator", "/simulator/cases": "simulator", "/hub": "hub", "/timeline": "timeline",
@@ -307,10 +307,9 @@ export function DockyPet({ has3dModel }: { has3dModel: boolean }) {
       {bubble && <p className={styles.bubble} role="status">{bubble}</p>}
       <div className={styles.figure} ref={visual} data-mood={pose} data-busy={busy || undefined} data-feedback={turns.length > 0 || undefined}>
         <div className={styles.motion}>
-          {showModel ? <DockyModel paused={paused} /> : <>
-            <Image className={styles.pose} src={"/assets/mascot/docky-" + pose + ".svg"} alt="" fill sizes="(max-width: 640px) 48px, 140px" />
-            {pose !== "wave" && <Image className={styles.mobileWave} src="/assets/mascot/docky-wave.svg" alt="" fill sizes="48px" />}
-          </>}
+          {showModel ? <DockyModel paused={paused} /> : (
+            <Image className={styles.pose} src="/assets/mascot/docky-3d.png" alt="" fill sizes="(max-width: 640px) 48px, 140px" unoptimized />
+          )}
         </div>
       </div>
       <button ref={launcher} className={styles.trigger} type="button" aria-label={open ? "收起 Docky" : "打开 Docky"}

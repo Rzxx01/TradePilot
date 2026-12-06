@@ -17,10 +17,9 @@
 
 .dock[data-open="true"] .launcher { width: 116px; }
 .figure, .motion { position: relative; width: 100%; aspect-ratio: 1; }
-.figure { filter: drop-shadow(0 5px 6px #0b294733); }
+.figure { filter: drop-shadow(0 8px 12px #0b294740); }
 .motion model-viewer { display: block; width: 100%; height: 100%; }
-.pose, .mobileWave { object-fit: contain; }
-.mobileWave { display: none; }
+.pose { object-fit: contain; }
 
 .trigger {
   position: absolute;
@@ -112,11 +111,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .pose { transform: perspective(340px) rotateX(var(--look-y, 0deg)) rotateY(var(--look-x, 0deg)); transition: transform 180ms ease-out; }
-  .launcher[data-model="true"] .figure[data-feedback] .motion { animation: reply 380ms ease-in-out; }
-  .launcher[data-model="true"] .figure[data-mood="alert"] .motion { --reply-end: rotate(-6deg); }
-  .launcher[data-model="true"] .figure[data-mood="cheer"] .motion { --reply-end: translateY(-9px) scale(1.04); }
-  .figure[data-busy] .motion,
-  .launcher[data-model="true"] .figure[data-busy] .motion { animation: scan 800ms ease-in-out infinite alternate; }
+  .figure[data-feedback] .motion { animation: reply 380ms ease-in-out; }
+  .figure[data-mood="alert"] .motion { --reply-end: rotate(-6deg); }
+  .figure[data-mood="cheer"] .motion { --reply-end: translateY(-9px) scale(1.04); }
+  .figure[data-busy] .motion { animation: scan 800ms ease-in-out infinite alternate; }
   .dock[data-paused="true"] .launcher .figure .motion { animation-play-state: paused; }
   .dock[data-paused="true"] .pose { transition: none; }
   @keyframes reply { 50% { transform: var(--reply-end, translateY(-4px)); } }
@@ -134,8 +132,6 @@
   .trigger { border: 1px solid var(--line); touch-action: none; }
   .figure { background: var(--surface); border-radius: 50%; }
   .motion img { padding: 4px; }
-  .dock[data-open="false"] .pose:has(+ .mobileWave) { visibility: hidden; }
-  .dock[data-open="false"] .mobileWave { display: block; }
   .base { display: none; }
   .panel { width: min(324px, calc(100vw - 40px)); max-height: calc(100dvh - 110px); }
   .heading button, .shortcuts button, .phrase button { min-height: 44px; }
