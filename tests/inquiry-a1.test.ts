@@ -275,6 +275,37 @@ test("M4 keeps size uncertainty, conflicting stacking and explicit LCL out of au
   assert.ok(!lcl.missing_fields.includes("箱型与箱量"));
 });
 
+test("EXW city routes preserve bilingual packing details and ask for the missing street address and mode", () => {
+  const cases = [
+    {
+      body: "**航线 / 条款：** EXW 宁波 → 斯德哥尔摩\n**揽收地址：** 宁波工业园（详细门牌略）\n- 品名：展示架\n- 件数：5 箱\n- 毛重：160 kg\n- 体积：0.45 CBM（单件 60×50×30 cm）",
+      pickup: "宁波工业园（详细门牌略）", destination: "斯德哥尔摩", commodity: "展示架", pieces: 5, volume: 0.45,
+    },
+    {
+      body: "EXW Shenzhen → Tallinn (TLL), Estonia.\nPickup: industrial park in Shenzhen (detailed address omitted).\nCommodity: floor lamps; 1 colli / 120 kg; 80×60×40 cm.",
+      pickup: "industrial park in Shenzhen (detailed address omitted).", destination: "Tallinn (TLL), Estonia",
+      commodity: "floor lamps", pieces: 1, volume: 0.192,
+    },
+  ];
+  for (const sample of cases) {
+    const analysis = analyzeLocally(sample);
+    assert.equal(analysis.pickup_location?.value, sample.pickup);
+    assert.equal(analysis.destination_location?.value, sample.destination);
+    assert.equal(analysis.commodity?.value, sample.commodity);
+    assert.equal(analysis.pieces?.value, sample.pieces);
+    assert.equal(analysis.volume?.value.amount, sample.volume);
+    assert.ok(analysis.dimensions);
+    assert.equal(analysis.pol, null);
+    assert.equal(analysis.pod, null);
+    assert.equal(analysis.chargeable_weight_kg, null);
+    assert.deepEqual(analysis.missing_fields, ["运输方式", "明确的货好日", "提货地址"]);
+    const draft = draftInquiryReply(analysis);
+    assert.match(draft.en, /full street address and postcode/);
+    assert.match(draft.zh, /详细门牌及邮编/);
+    assert.doesNotMatch(draft.en, /port or airport|total gross weight|shipment volume|Which Incoterm/);
+  }
+});
+
 test("M4 DeepSeek supplements grounded details and keeps deterministic facts and draft guardrails", async (t) => {
   process.env.OPENAI_API_KEY = "fixture-deepseek-key";
   process.env.OPENAI_BASE_URL = "https://api.deepseek.com";

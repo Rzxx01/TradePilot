@@ -42,12 +42,12 @@ const airDestinations = [
 ] as const;
 const countWords = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const countPattern = ["[1-9]\\d{0,2}(?:,\\d{3})+", "[1-9]\\d*", ...countWords.slice(1)].join("|");
-const packageType = "(?:cartons?|ctns?|pieces?|pcs|crates?|packages?|pallets?|pkgs?)";
-const packageCount = new RegExp(String.raw`\b(${countPattern})\s*${packageType}\b`, "gi");
+const packageType = "(?:(?:cartons?|ctns?|pieces?|pcs|crates?|packages?|pallets?|pkgs?|box(?:es)?|colli)\\b|箱(?!型)|件)";
+const packageCount = new RegExp("\\b(" + countPattern + ")\\s*" + packageType, "gi");
 const groupCount = new RegExp(packageCount.source + String.raw`[ \t]*(?:(?:at|measuring)[ \t]+|[:=][ \t]*)?$`, "i");
 const sizeAxis = '(\\d[\\d,]*(?:\\.\\d+)?)(?:[ \\t]*(mm|millimeters?|cm|centimeters?|m(?:eters?)?|in(?:ches)?|"))?';
 const sizePattern = new RegExp("\\b" + [sizeAxis, sizeAxis, sizeAxis].join("\\s*[×x*]\\s*")
-  + "(?=\\s|\\.(?!\\d)|[,;)]|$)", "gi");
+  + "(?=\\s|\\.(?!\\d)|[,;()，；（）]|$)", "gi");
 const monthPattern = "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
 const readyDatePattern = new RegExp(
   String.raw`\b(?:cargo[- ]ready(?: date)?|ready|available)(?:\s+for\s+pick[- ]?up)?(?:\s+(?:on|by|is|in)|\s*[:=])?\s*`
@@ -62,12 +62,14 @@ const airRequest = /\b(?:air[\s-]*(?:freight|quote|cargo|shipment)|air\s+to|by a
 const oceanRequest = /\b(?:ocean\s+(?:freight|FCL|LCL)|sea\s*(?:freight|quote|shipment)|by sea|(?:by|on)\s+(?:a |the )?vessel|FCL|LCL)\b|海运/i;
 const courierRequest = /\b(?:courier(?:\s+service)?|express\s+(?:delivery|shipping|service))\b|快递/i;
 const containerType = /\b(?:20|40|45)\s*['’]?\s*(?:HQ|HC|GP|DC|DV|RF|RH|OT|FR)\b/i;
-const pickupLabel = /\b(?:collection|pick[- ]?up)[ \t]+(?:address|location|point)\b|提货(?:地址|地|点)/i;
+const pickupLabel = /\b(?:collection|pick[- ]?up)(?:[ \t]+(?:address|location|point))?\b|(?:提货|揽收)(?:地址|地|点)/i;
 const destinationLabel = /\b(?:AOD|destination(?: city| address)?)\b|目的(?:地|城市|地址)/i;
 const pickupAction = /\b(?:collect(?:ed|ion)?|pick(?:ed)?[ -]?up|pick\b[^.;\r\n]{0,35}?\bup)\b[^.;\r\n]{0,60}?\b(?:from|at)\b|上门提货/i;
 const destinationAction = /\b(?:deliver(?:ed|y)?|ship(?:ped|ment)?|send|arriv(?:e|al))\b[^.;\r\n]{0,70}?\b(?:to|in|at)\b|送达/i;
 const deliveryLabel = /\b(?:delivery address|destination address)\b|派送地址/i;
 const destinationStop = /[;.!?\r\n]|\s+(?:via|for|from|by|with|on|using|as|and please)\b/i;
+const exwRoute = /\bEXW\b[^\r\n→]{1,120}?(?:→|->)[ \t]*/i;
+const incompletePickup = /\b(?:detailed|full|street) (?:pickup )?address (?:omitted|withheld|to follow)\b|(?:详细地址|详细门牌|门牌号?)[^）)]{0,8}(?:略|待确认)/i;
 const stackPattern = /\b(?:can(?:not|['’]t) be stacked|can be stacked|not to be stacked|(?:non[- ]?|not[ \t]+|no[ \t]+)?stackable(?:[ \t]*[:=][ \t]*(?:yes|no)\b)?|do not stack|no stacking)\b|(?:不可|不能|可)堆叠/gi;
 const negativeStack = /^(?:can(?:not|['’]t)|non|no\b|not\b|do not|不可|不能)/i;
 const servicePatterns = { air: airRequest, courier: courierRequest, ocean: oceanRequest };
@@ -80,7 +82,7 @@ const quoteRequestPatterns = {
 };
 const packageMeasure = /\bper[- ](?:package|carton|pallet|piece)\b/i;
 const weightPattern = /\b(\d[\d,]*(?:\.\d+)?)\s*(kg(?:s)?|kilograms?|lb(?:s)?|pounds?)\b/gi;
-const volumePattern = /\b(\d[\d,]*(?:\.\d+)?)\s*(cbm|m[³3]|cft|cu\.?\s*ft\.?|ft[³3])(?=\s|[.,;)]|$)/gi;
+const volumePattern = /\b(\d[\d,]*(?:\.\d+)?)\s*(cbm|m[³3]|cft|cu\.?\s*ft\.?|ft[³3])(?=\s|[.,;()，；（）]|$)/gi;
 const evidence = <T>(value: T, evidence_text: string) => ({ value, evidence_text });
 const fromMatch = <T>(match: RegExpMatchArray | null, value: (match: RegExpMatchArray) => T) =>
   match ? evidence(value(match), match[0]) : null;
@@ -107,7 +109,8 @@ function isLocation(value: string) {
 }
 
 function labeledLocation(text: string, label: RegExp, multiline = false) {
-  const heading = text.match(new RegExp("^[ \\t]*(?:" + label.source + ")[ \\t]*(?:[:：=][ \\t]*|(?=\\r?$))([^\\r\\n]*)", "im"));
+  const heading = text.match(new RegExp("^[ \\t]*(?:\\*\\*)?(?:" + label.source
+    + ")[ \\t]*(?:\\*\\*)?(?:[:：=][ \\t]*(?:\\*\\*)?[ \\t]*|(?=\\r?$))([^\\r\\n]*)", "im"));
   if (!heading) return null;
   const after = text.slice(heading.index! + heading[0].length);
   const rows = heading[1].trim() ? [heading[1]]
@@ -153,6 +156,7 @@ function inquiryDetails(text: string) {
   const pickup_location = labeledLocation(text, pickupLabel, true)
     ?? placeAfter(text, /\b(?:collect(?:ed)?|pick(?:ed)?[ -]?up)[ \t]+(?:from|at)[ \t]+/i, 160);
   const destination_location = labeledLocation(text, deliveryLabel, true) ?? labeledLocation(text, destinationLabel)
+    ?? placeAfter(text, exwRoute, 160)
     ?? placeAfter(text, /\bfrom[ \t]+[^.;!?\r\n]{1,100}?\bto[ \t]+/i, 160);
   const service_options = matchingOptions(text, servicePatterns);
   const full = text.match(/\b(?:FCL|full container load)\b/i) ?? text.match(containerType);
@@ -363,16 +367,17 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
   const stackable = stackConflict ? null : details.stackable ?? result.stackable ?? null;
   const quote_requests = details.quote_requests ?? result.quote_requests ?? null;
   const ocean_load = details.ocean_load;
+  const exwRouteWithoutMode = !transport_mode && incoterm?.value === "EXW" && exwRoute.test(destination_location?.evidence_text ?? "");
   const courier = service_options?.value.includes("courier");
   const courierOnly = !conflict && !transport_mode && courier && service_options?.value.length === 1;
   const areaEvidence = air && text.match(/\b(?:(?:air\s+to\s+)?NYC|New York(?: area)?)\b|纽约(?:地区)?/i)?.[0];
   const explicitAirports = areaEvidence ? destinations(text, airDestinations) : null;
   const requiresAirport = Boolean(areaEvidence && !explicitAirports?.value.some((code) => ["JFK", "EWR", "LGA"].includes(code)));
   const labeledDestination = labeledLocation(text, destinationLabel);
-  const pod = areaEvidence ? explicitAirports : labeledDestination && transport_mode
+  const pod = exwRouteWithoutMode ? null : areaEvidence ? explicitAirports : labeledDestination && transport_mode
     ? destinations(labeledDestination.value, air ? airDestinations : oceanDestinations) : result.pod;
   const airports = air ? quotedAirOrigins(text) : null;
-  const pol = airports?.first ?? result.pol;
+  const pol = exwRouteWithoutMode ? null : airports?.first ?? result.pol;
   const originOptions = airports?.options;
   const packing = packageSizes(text);
   const checkTotals = !!conflict || hasPackageMeasure(text);
@@ -441,7 +446,8 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     .find((value): value is string => typeof value === "string");
   const checks: [boolean | null | undefined, InquiryMissingField][] = [
     [!transport_mode && !courierOnly, "运输方式"], [service_options?.value.includes("air") && service_options.value.includes("courier") && !conflict, "空运或快递报价范围"],
-    [!courierOnly && !pol, "起运港／机场"], [!courierOnly && (!pod || requiresAirport), "目的港／机场"],
+    [!courierOnly && !exwRouteWithoutMode && !pol, "起运港／机场"],
+    [!courierOnly && !exwRouteWithoutMode && (!pod || requiresAirport), "目的港／机场"],
     [courier && !conflict && !labeledLocation(text, deliveryLabel, true), "派送地址"], [!commodity, "品名"],
     [!pieces, "件数"], [!gross_weight, "总毛重及单位"],
     [(air || courierOnly || !!conflict || packing.needsConfirmation || ocean_load?.value === "lcl" || (!!dimension_groups && !groupedVolume))
@@ -449,7 +455,8 @@ export function completeInquiry(input: InquiryInput, result: InquiryAnalysis): I
     [ocean && ocean_load?.value === "fcl" && !volume && !packing.needsConfirmation && !dimensions && !dimension_groups, "体积"],
     [ocean && !ocean_load, "整柜或拼箱"], [ocean && ocean_load?.value === "fcl" && !container, "箱型与箱量"],
     [!cargo_ready_date || ambiguousDate || !!hasPastSchedule, "明确的货好日"], [!incoterm, "贸易条款及交接地点"],
-    [(incoterm?.value === "EXW" || courierOnly) && !pickup_location, "提货地址"], [!!stackConflict, "堆叠属性"],
+    [(incoterm?.value === "EXW" || courierOnly) && (!pickup_location || incompletePickup.test(pickup_location.evidence_text)), "提货地址"],
+    [!!stackConflict, "堆叠属性"],
     [missingSpecialCargo && (air || !!fccEvidence), "无线、锂电池及磁性属性"], [usOcean && !isf_filer, "ISF 申报责任方"],
   ];
   const missing_fields = checks.filter(([missing]) => missing).map(([, label]) => label);
@@ -523,7 +530,7 @@ export function analyzeLocally(input: InquiryInput): InquiryAnalysis {
   const pol = origin(text, isAir ? airOrigins : oceanOrigins);
   const pod = destinations(text, isAir ? airDestinations : oceanDestinations);
   const commodity = textEvidence(text.match(genericCommodityPattern)
-    ?? text.match(/\b(?:commodity|description of goods|goods)\s*:\s*([^,\r\n;]{2,100})/i));
+    ?? text.match(/(?:\b(?:commodity|description of goods|goods)|品名|货物名称)[ \t]*[:：][ \t]*([^,\r\n;，；]{2,100})/i));
   const explicitHs = text.match(/\bHS(?:\s*(?:6|code))?\s*[:#]?\s*(\d{6})(?:\.\d{2,4})?\b/i);
   const hs6_candidates = explicitHs ? evidence([explicitHs[1]], explicitHs[0])
     : commodity && /\b(?:routers?|network(?:ing)? switches)\b/i.test(commodity.value) ?

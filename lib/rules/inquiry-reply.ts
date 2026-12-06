@@ -80,7 +80,10 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
     } else if (field === "派送地址" && airOrCourier) {
       followUps.push(["If you'd like door delivery by courier, could you share the full delivery address?", "如需快递派送到门，请提供完整的派送地址。"]);
     } else if (field === "提货地址" && analysis.incoterm?.value === "EXW") {
-      followUps.push(["Could you share the full EXW pickup address?", "请提供 EXW 的完整提货地址。"]);
+      followUps.push(analysis.pickup_location ? [
+        "Could you share the full street address and postcode for EXW pickup in the area indicated?",
+        "请补充该揽收地的详细门牌及邮编，以便核算 EXW 提货费用。",
+      ] : ["Could you share the full EXW pickup address?", "请提供 EXW 的完整提货地址。"]);
     } else if (field === "件数" && analysis.dimensions) {
       followUps.push([
         "How many packages does the stated size apply to, and what is the total package count?",
