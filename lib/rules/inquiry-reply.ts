@@ -36,7 +36,7 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   const dateEvidence = analysis.warnings.find(({ code }) => code === "ambiguous_date")?.evidence_text;
   const reportedDate = dateEvidence?.match(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/)?.[0];
   const period = analysis.cargo_ready_date?.value;
-  const reportedPeriod = dateEvidence && period && /^(?:early|mid|late|next)[ -]+[a-z]+\.?(?:,? \d{4})?$/i.test(period) && dateEvidence.includes(period)
+  const reportedPeriod = dateEvidence && period && /^(?:today|tomorrow|(?:early|mid|late|next)[ -]+[a-z]+\.?(?:,? \d{4})?)$/i.test(period) && dateEvidence.includes(period)
     ? period : null;
   const cargo = cargoMentions(analysis.special_cargo?.value ?? "");
   const quoteRequests = analysis.quote_requests?.value ?? [];
@@ -44,6 +44,8 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   const destination = analysis.destination_location?.value;
   const city = destination && /^[\p{L}][\p{L} '-]{1,47}$/u.test(destination) ? destination : null;
   const airOrCourier = options.includes("air") && options.includes("courier");
+  const parallelModes = !transportConflict && !analysis.transport_mode && options.includes("air") && options.includes("ocean")
+    && !analysis.missing_fields.includes("运输方式");
   const air = analysis.transport_mode?.value === "air";
   const reportedBox = analysis.additional_requirements?.value
     .match(/^(?:20|40|45)\s*['’]?\s*(?:HQ|HC|GP|DC|DV|RF|RH|OT|FR)$/i)?.[0];
@@ -162,6 +164,9 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   const schedule = analysis.transport_mode?.value === "air" ? "flight schedule" : analysis.transport_mode?.value === "ocean" ? "sailing schedule" : "schedule";
   const scheduleZh = analysis.transport_mode?.value === "air" ? "航班" : analysis.transport_mode?.value === "ocean" ? "船期" : "运输班期";
   const requests: [string, string][] = [];
+  if (parallelModes) requests.push([
+    "We'll check the requested service options separately.", "我们会分别核查您询问的运输方案。",
+  ]);
   const shipmentRequests = [
     quoteRequests.includes("transit_time") ? ["estimated transit time", "预计运输时效"] : null,
     quoteRequests.includes("routing") ? ["routing", "运输路线"] : null,
@@ -173,12 +178,18 @@ export function draftInquiryReply(analysis: InquiryAnalysis, priority?: typeof r
   ]);
   if (quoteRequests.includes("rate_match")) requests.push([
     "We'll check whether we can match the rate once we verify the service and charges.",
-    "核对服务和费用范围后，我们会确认能否匹配您提到的价格。",
+    "核对服务和费用范围后，我们会确认能否匹配您提到的报价。",
   ]);
-  if (quoteRequests.includes("space")) requests.push([
-    "We'll check whether space is available by your requested date and update you after the carrier responds.",
-    "我们会核查能否在您要求的日期前落实舱位，并在承运人回复后告知您。",
-  ]);
+  if (quoteRequests.includes("space")) {
+    const eventDeadline = /\b(?:space|booking)[ \t]+(?:before|by)\b[^\r\n.!?;]{0,80}\bevent\b/i.test(analysis.quote_requests?.evidence_text ?? "");
+    requests.push(eventDeadline ? [
+      "We'll check whether space is available before your event and update you after the carrier responds.",
+      "我们会核查能否在您的活动前落实舱位，并在承运人回复后告知您。",
+    ] : [
+      "We'll check whether space is available by your requested date and update you after the carrier responds.",
+      "我们会核查能否在您要求的日期前落实舱位，并在承运人回复后告知您。",
+    ]);
+  }
 
   return {
     en: [
