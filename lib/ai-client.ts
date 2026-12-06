@@ -229,8 +229,13 @@ export async function callAiVisionText({ request, mimeType, image }: {
     || (textModel && visionModelPattern.test(textModel) ? textModel : undefined);
   const byokReady = Boolean(userKey && userBase && byokModel);
   const serverModel = process.env.OPENAI_VISION_MODEL?.trim() || process.env.VISION_MODEL?.trim();
-  const serverKey = process.env.OPENAI_VISION_API_KEY?.trim() || process.env.VISION_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
-  const serverBase = process.env.OPENAI_VISION_BASE_URL?.trim() || process.env.VISION_BASE_URL?.trim() || process.env.OPENAI_BASE_URL?.trim();
+  const textBase = process.env.OPENAI_BASE_URL?.trim();
+  const textOrigin = textBase || DEFAULT_BASE_URL;
+  const serverBase = process.env.OPENAI_VISION_BASE_URL?.trim() || process.env.VISION_BASE_URL?.trim() || textBase;
+  const sameProvider = serverBase && URL.canParse(serverBase) && URL.canParse(textOrigin)
+    && new URL(serverBase).origin === new URL(textOrigin).origin;
+  const serverKey = process.env.OPENAI_VISION_API_KEY?.trim() || process.env.VISION_API_KEY?.trim()
+    || (sameProvider ? process.env.OPENAI_API_KEY?.trim() : undefined);
   const source = byokReady ? "byok" as const : serverModel && serverKey && serverBase ? "server" as const : "none" as const;
   const key = byokReady ? userKey! : serverKey;
   const model = byokReady ? byokModel! : serverModel;

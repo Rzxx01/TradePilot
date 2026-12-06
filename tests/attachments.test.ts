@@ -173,6 +173,30 @@ test("applies manual text per file even when filenames match", async () => {
   assert.equal(analysis.pieces?.value, 10);
 });
 
+test("keeps an uploaded same-PO packing list after quoted mail and ignores a different PO", async () => {
+  const body = "Please quote air freight from SZX to DXB for PO TP-761.\n-----Original Message-----\n2 boxes, 28 kg.";
+  const foreign = txt("PO TP-999\n--- Packing List ---\n15 cartons, GW 300 kg.", "unrelated.txt");
+  const packing = txt("PO TP-761\n--- Packing List ---\nShipping by sea freight.\n4 cartons, NW 80 kg, GW 96 kg.");
+  const { analysis } = await analyze([foreign, packing], body);
+  assert.equal(analysis.transport_mode, null);
+  assert.equal(analysis.pieces?.value, 4);
+  assert.equal(analysis.gross_weight?.value.amount, 96);
+  assert.ok(analysis.warnings.some(({ code }) => code === "transport_conflict"));
+});
+
+test("PDF page labels do not treat the filename as cargo size or mode", async () => {
+  const { analysis } = await analyze([pdf([cargo], "55 cartons by sea.pdf")]);
+  assert.equal(analysis.pieces?.value, 10);
+  assert.equal(analysis.transport_mode, null);
+});
+
+test("reports attachment text omitted by the combined input limit", async () => {
+  const { analysis, attachment_results: [file] } = await analyze([txt(cargo)], "x".repeat(20_000));
+  assert.equal(file.status, "partial");
+  assert.match(file.note ?? "", /20,000/);
+  assert.equal(analysis.pieces, null);
+});
+
 test("uses the server vision tuple for text-only BYOK and sends a canonical image data URL", async (t) => {
   process.env.OPENAI_VISION_MODEL = "synthetic-vision-model";
   process.env.OPENAI_VISION_API_KEY = "synthetic-vision-key";
@@ -191,6 +215,25 @@ test("uses the server vision tuple for text-only BYOK and sends a canonical imag
   const result = await callAiVisionText({ request, mimeType: "image/png", image: Buffer.from([1]) });
   assert.deepEqual(result, { ok: true, source: "server", text: cargo });
   assert.deepEqual(sent, [{ url: "https://vision.example/v1/chat/completions", key: "Bearer synthetic-vision-key", format: undefined }]);
+});
+
+test("requires a separate server vision key when the endpoint uses a different origin", async (t) => {
+  process.env.OPENAI_API_KEY = "synthetic-text-key";
+  process.env.OPENAI_BASE_URL = "https://text.example/v1";
+  process.env.OPENAI_VISION_MODEL = "synthetic-vision-model";
+  process.env.OPENAI_VISION_BASE_URL = "https://vision.example/v1";
+  const fetch = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer synthetic-text-key");
+    return Response.json({ choices: [{ message: { content: cargo } }] });
+  });
+  const imageRequest = { request: new Request(endpoint), mimeType: "image/png", image: Buffer.from([1]) };
+  const crossProvider = await callAiVisionText(imageRequest);
+  assert.equal(crossProvider.ok, false);
+  assert.equal(fetch.mock.callCount(), 0);
+  process.env.OPENAI_VISION_BASE_URL = "https://text.example/vision";
+  const sameProvider = await callAiVisionText(imageRequest);
+  assert.equal(sameProvider.ok, true);
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
 test("explicit custom BYOK vision model selects BYOK and preserves URL safety checks", async (t) => {
