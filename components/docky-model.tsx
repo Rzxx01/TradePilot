@@ -4,8 +4,14 @@ import "@google/model-viewer";
 import type { ModelViewerElement } from "@google/model-viewer";
 import { useEffect, useRef } from "react";
 
-export default function DockyModel({ paused }: { paused: boolean }) {
+const frontOrbit = "0deg 80deg auto";
+
+export default function DockyModel({ paused, interactive }: { paused: boolean; interactive: boolean }) {
   const viewer = useRef<ModelViewerElement>(null);
+  useEffect(() => {
+    if (interactive && viewer.current) viewer.current.cameraOrbit = frontOrbit;
+  }, [interactive]);
+
   useEffect(() => {
     const model = viewer.current;
     if (!model) return;
@@ -19,6 +25,7 @@ export default function DockyModel({ paused }: { paused: boolean }) {
   }, [paused]);
 
   return <model-viewer ref={viewer} src="/assets/mascot/docky.glb" poster="/assets/mascot/docky-3d.png"
-    alt="Docky" camera-controls="" disable-zoom="" disable-pan="" camera-orbit="0deg 75deg auto"
+    alt="Docky" camera-controls={interactive ? "" : undefined} disable-zoom="" disable-pan="" camera-orbit={frontOrbit}
+    environment-image="neutral" exposure={1.18} interaction-prompt="none"
     touch-action="pan-y" autoplay={!paused} tabIndex={-1} />;
 }

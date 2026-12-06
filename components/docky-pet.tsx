@@ -114,7 +114,9 @@ export function DockyPet({ has3dModel }: { has3dModel: boolean }) {
         const y = (2 * pointer.y / window.innerHeight - 1) * 8;
         visual.current.style.setProperty("--look-x", x + "deg");
         visual.current.style.setProperty("--look-y", -y + "deg");
-        visual.current.querySelector("model-viewer")?.setAttribute("camera-orbit", x + "deg " + (75 + y) + "deg auto");
+        if (dock.current?.dataset.open !== "true") {
+          visual.current.querySelector("model-viewer")?.setAttribute("camera-orbit", x + "deg " + (80 + y) + "deg auto");
+        }
       });
     }
     mobileMedia.addEventListener("change", update);
@@ -307,7 +309,7 @@ export function DockyPet({ has3dModel }: { has3dModel: boolean }) {
       {bubble && <p className={styles.bubble} role="status">{bubble}</p>}
       <div className={styles.figure} ref={visual} data-mood={pose} data-busy={busy || undefined} data-feedback={turns.length > 0 || undefined}>
         <div className={styles.motion}>
-          {showModel ? <DockyModel paused={paused} /> : (
+          {showModel ? <DockyModel paused={paused} interactive={open} /> : (
             <Image className={styles.pose} src="/assets/mascot/docky-3d.png" alt="" fill sizes="(max-width: 640px) 48px, 140px" unoptimized />
           )}
         </div>

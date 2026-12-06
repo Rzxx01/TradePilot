@@ -125,15 +125,13 @@
   :global(body):has(.dock) :global(#main-content) { padding-bottom: 80px; }
   .dock { flex-direction: column; }
   .launcher, .dock[data-open="true"] .launcher { width: 48px; }
-  .launcher { height: 48px; }
-  .launcher .figure { aspect-ratio: 1; }
-  .launcher[data-model="true"] .figure { position: absolute; right: 0; bottom: 0; width: 48px; }
-  .dock[data-open="true"] .launcher[data-model="true"] .trigger { pointer-events: auto; }
+  .dock[data-open="true"] .launcher[data-model="true"] { width: 116px; }
   .trigger { border: 1px solid var(--line); touch-action: none; }
-  .figure { background: var(--surface); border-radius: 50%; }
+  .launcher[data-model="false"] .figure { background: var(--surface); border-radius: 50%; }
   .motion img { padding: 4px; }
   .base { display: none; }
   .panel { width: min(324px, calc(100vw - 40px)); max-height: calc(100dvh - 110px); }
+  .dock:has(.launcher[data-model="true"]) .panel { max-height: calc(100dvh - 170px); }
   .heading button, .shortcuts button, .phrase button { min-height: 44px; }
   .heading button { min-width: 44px; }
   .dock[data-open="true"] .bubble { bottom: auto; top: 0; transform: translateY(-100%); }

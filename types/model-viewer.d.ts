@@ -12,6 +12,9 @@ declare module "react" {
         "disable-zoom"?: "";
         "disable-pan"?: "";
         "camera-orbit"?: string;
+        "environment-image"?: "neutral";
+        exposure?: number;
+        "interaction-prompt"?: "none";
         "touch-action"?: "pan-y";
         autoplay?: boolean;
       };
