@@ -115,7 +115,7 @@
 .timeline [data-state="partial"] > .marker { border-color: #1e75d6; background: #1e75d6; color: white; }
 .node { min-width: 0; padding-bottom: 17px; }
 .timeline li:last-child .node { padding-bottom: 0; }
-.nodeHead { align-items: baseline; min-height: 26px; }
+.nodeHead { align-items: baseline; flex-wrap: wrap; min-height: 26px; }
 .nodeHead h3 { font-size: 15px; }
 .status { flex: none; padding: 2px 7px; border-radius: 4px; background: #e2edf5; color: #425c70; font-size: 12px; }
 .status[data-state="confirmed"] { background: #d9efe6; color: #106447; }

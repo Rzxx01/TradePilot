@@ -65,11 +65,12 @@ export function Tabs<T extends string>({ value, onChange, items, label }: {
   );
 }
 
-export function Dialog({ open, onClose, title, children }: {
+export function Dialog({ open, onClose, title, children, className }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
+  className?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -79,7 +80,7 @@ export function Dialog({ open, onClose, title, children }: {
     if (!open && element?.open) element.close();
   }, [open]);
   return (
-    <dialog ref={dialog} className="dialog" aria-labelledby={titleId}
+    <dialog ref={dialog} className={`dialog ${className ?? ""}`} aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <div className="panel-heading">
         <h2 id={titleId}>{title}</h2>

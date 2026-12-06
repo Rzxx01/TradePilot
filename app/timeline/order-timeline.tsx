@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { TimelineReview } from "@/app/api/timeline/route";
 import { Button, Dialog, Input, Textarea } from "@/components/ui";
+import { MascotBadge } from "@/components/mascot-badge";
 import { ReviewCardForm } from "@/components/review-card";
 import { getUserAiHeaders } from "@/lib/client-ai";
 import { confirmOrderNode, milestoneParts, sceneTags } from "@/lib/fulfillment";
@@ -78,7 +79,7 @@ type Action = "progress" | "review";
 type Progress = { en: string; zh: string };
 type AiResult = { ok: false; error: string } | { ok: true; progress: Progress } | { ok: true; review: TimelineReview };
 
-function OrderDrafts({ order, existing, example }: { order: DemoOrder; existing?: KnowledgeCard; example?: KnowledgeCard }) {
+function OrderDrafts({ order, existing, example, complete }: { order: DemoOrder; existing?: KnowledgeCard; example?: KnowledgeCard; complete: boolean }) {
   const [progress, setProgress] = useState<Progress>({ en: "", zh: "" });
   const [review, setReview] = useState<TimelineReview>();
   const [busy, setBusy] = useState<Action>();
@@ -129,7 +130,7 @@ function OrderDrafts({ order, existing, example }: { order: DemoOrder; existing?
     <section className="panel" aria-label="对客进度播报">
       <div className="panel-heading"><h2>对客进度播报</h2></div>
       <div className={styles.draftBody}>
-        <div><Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void generate("progress")}>
+        <div><Button size="sm" variant="secondary" disabled={Boolean(busy)} data-tour-target="timeline-progress" onClick={() => void generate("progress")}>
           <Sparkles size={15} aria-hidden="true" />{busy === "progress" ? "正在生成…" : "生成双语播报"}
         </Button></div>
         <label className={styles.formField}>中文播报草稿
@@ -144,12 +145,13 @@ function OrderDrafts({ order, existing, example }: { order: DemoOrder; existing?
       </div>
     </section>
     <section className="panel" aria-label="单票复盘">
-      <div className="panel-heading"><h2><ClipboardCheck size={18} aria-hidden="true" /> 单票复盘</h2></div>
+      <div className="panel-heading" data-tour-target={hasRecord ? undefined : "timeline-review"}><h2><ClipboardCheck size={18} aria-hidden="true" /> 单票复盘</h2>
+        {complete && <MascotBadge pose="cheer" />}</div>
       <div className={styles.reviewBody}>
         {hasRecord ? <>
           <p className="muted">核对计划与已确认节点、异常费用和客户沟通，记录可复用的处理经验。</p>
           <div className={styles.draftBody}>
-            <div><Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void generate("review")}>
+            <div><Button size="sm" variant="secondary" disabled={Boolean(busy)} data-tour-target="timeline-review" onClick={() => void generate("review")}>
               <Sparkles size={15} aria-hidden="true" />{busy === "review" ? "正在生成…" : "生成 AI 履约复盘"}
             </Button></div>
             {notice?.action === "review" && <p className="muted" role="status">{notice.text}</p>}
@@ -182,6 +184,8 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
   const milestones: DemoOrder["nodes"] = order?.nodes ?? OCEAN_MILESTONE_TEMPLATES.map((node) => ({ ...node, confirmed_at: null, scheduled_at: null }));
   const nodes = milestones.map(describeNode);
   const confirmedCount = nodes.filter(({ state }) => state === "confirmed").length;
+  const pendingIndex = nodes.findIndex(({ state }) => state !== "confirmed");
+  const deviations = new Map(order ? timelineFacts(order).nodes.map(({ key, dayDifference }) => [key as string, dayDifference]) : []);
 
   function confirmMilestone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -216,7 +220,7 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
 
   return (
     <div className={styles.workspace}>
-      <div className={styles.toolbar}>
+      <div className={styles.toolbar} data-tour-target="timeline-order">
         <label>订单
           <select value={order?.id ?? ""} disabled={!orders.length} onChange={(event) => { setOrderId(event.target.value); setError(""); }}>
             {!order && <option value="" disabled>{orders.length ? "请选择订单" : "暂无已确认订单"}</option>}
@@ -259,7 +263,7 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
           </div>}
         </section>
         <section className={`panel ${styles.execution}`}>
-          <div className={styles.executionHead}>
+          <div className={styles.executionHead} data-tour-target={pendingIndex < 0 ? "timeline-execution" : undefined}>
             <h2><ListChecks size={19} aria-hidden="true" />{order ? "履约执行" : "美线海运标准节点"}</h2>
             {order && <p role="status">已确认 <strong>{confirmedCount} / {nodes.length}</strong> 个节点</p>}
           </div>
@@ -269,13 +273,17 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
           {nodes.length === 0 && <p className="muted">暂无已安排的履约节点。</p>}
           <ol className={styles.timeline}>
             {nodes.map(({ milestone, parts, state, status }, index) => {
+              const deviation = deviations.get(milestone.key);
               const note = !parts && state === "confirmed" ? milestone.key === "departure"
                 ? (mode === "air" ? "已起飞，已登记 ATD。" : "已离港，已登记 ATD。") : confirmations[milestone.key] : nodeNotes[milestone.key];
               return <li key={milestone.key} data-state={state}>
                 <span className={styles.marker} aria-hidden="true">{state === "confirmed" ? <Check size={15} /> : index + 1}</span>
                 <div className={styles.node}>
-                  <div className={styles.nodeHead}>
+                  <div className={styles.nodeHead} data-tour-target={index === pendingIndex ? "timeline-execution" : undefined}>
                     <h3>{milestone.label}</h3>
+                    {order && (deviation || index === pendingIndex)
+                      ? <MascotBadge pose={deviation ? "alert" : "carry"}
+                        bubble={deviation ? `比计划${deviation > 0 ? "晚" : "早"} ${Math.abs(deviation)} 天` : undefined} /> : null}
                     {order && <span className={styles.status} data-state={state}>{status}</span>}
                   </div>
                   {note && <p className={styles.note}>{note}</p>}
@@ -306,10 +314,10 @@ export function OrderTimeline({ initialOrder, demoOrder, demoReview }: { initial
           </ol>
         </section>
         <div className={styles.review}>
-          {order ? <OrderDrafts key={order.id} order={order} existing={knowledgeCards.find(({ id }) => id === `review-${order.id}`)}
+          {order ? <OrderDrafts key={order.id} order={order} complete={nodes.length > 0 && confirmedCount === nodes.length} existing={knowledgeCards.find(({ id }) => id === `review-${order.id}`)}
             example={order.id === demoOrder.id ? demoReview : undefined} /> : <section className="panel">
             <div className="panel-heading"><h2><ClipboardCheck size={18} aria-hidden="true" /> 单票复盘</h2></div>
-            <div className={styles.reviewBody}><p className="muted">成交后可记录履约复盘。</p></div>
+            <div className={styles.reviewBody} data-tour-target="timeline-review"><p className="muted">成交后可记录履约复盘。</p></div>
           </section>}
         </div>
       </div>

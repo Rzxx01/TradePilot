@@ -4,6 +4,7 @@ import { Save } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { Button, Input, Textarea } from "@/components/ui";
+import { MascotBadge } from "@/components/mascot-badge";
 import { arrivalDate, type RoutePrefill } from "@/lib/desk-business";
 import { addExternalRoute } from "@/lib/local-store";
 import { getUserAiHeaders } from "@/lib/client-ai";
@@ -44,12 +45,14 @@ export function ExternalRouteForm({ prefill, onCancel, onSave }: ExternalRouteFo
   const [quoteText, setQuoteText] = useState("");
   const [parsing, setParsing] = useState(false);
   const [aiStatus, setAiStatus] = useState("");
+  const [filled, setFilled] = useState(false);
   const eta = arrivalDate(etd, Number(days));
 
   async function parseQuote(event: React.MouseEvent<HTMLButtonElement>) {
     const form = event.currentTarget.form;
     if (!form) return;
     setParsing(true);
+    setFilled(false);
     setAiStatus("正在解析…");
     try {
       const response = await fetch("/api/ai/assist", { method: "POST", headers: { "Content-Type": "application/json", ...getUserAiHeaders() }, body: JSON.stringify({ action: "parse_quote", text: quoteText }) });
@@ -66,6 +69,7 @@ export function ExternalRouteForm({ prefill, onCancel, onSave }: ExternalRouteFo
         }
       }
       if (result.fields.transport_mode) setMode(result.fields.transport_mode);
+      setFilled(Object.values(result.fields).some((value) => value != null));
       const missing = result.missing.map((name: string) =>
         fields.find((field) => field.name === name)?.label ?? "运输方式");
       setAiStatus(missing.length ? `请核对解析结果，报价中缺少或无效的字段：${missing.join("、")}。` : "已填入解析结果，请人工核对。");
@@ -120,6 +124,7 @@ export function ExternalRouteForm({ prefill, onCancel, onSave }: ExternalRouteFo
         <Textarea aria-label="同行报价" value={quoteText} onChange={(event) => setQuoteText(event.target.value)} maxLength={4000} rows={4} placeholder="粘贴同行微信或邮件报价" />
         <Button type="button" variant="secondary" disabled={parsing || !quoteText.trim()} onClick={parseQuote}>AI 解析填入</Button>
         {aiStatus && <p className="muted" role="status">{aiStatus}</p>}
+        {filled && <MascotBadge pose="carry" size="md" bubble="基础字段已先帮您抄入，底价与供应商范围请亲手核对后再保存。" />}
       </details>
       {groups.map((group, index) => <fieldset key={group.title}>
         <legend>{group.title}</legend>

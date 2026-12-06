@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cards, inquiries, products } from "@/lib/seed-data";
+import { MascotBadge } from "@/components/mascot-badge";
 import { Hero } from "./_home/hero";
 import { Inventory } from "./_home/inventory";
 import { RouteNetwork } from "./_home/route-network";
@@ -29,6 +30,6 @@ export default function Home() {
         </Link>)}
       </div>
     </section>
-    <footer className={styles.homeFooter}><Link href="/">TradePilot 贸航</Link><span>美线海空运工作空间</span></footer>
+    <footer className={styles.homeFooter}><Link href="/"><MascotBadge pose="wave" />TradePilot 贸航</Link><span>美线海空运工作空间</span></footer>
   </>;
 }

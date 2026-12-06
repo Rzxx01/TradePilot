@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Badge, Button, Dialog, Tabs } from "@/components/ui";
 import { ZhihuResults } from "@/components/zhihu-results";
+import { MascotBadge } from "@/components/mascot-badge";
 import { insertEnglishSnippet, readDeskSession, writeDeskSession } from "@/lib/desk-draft";
 import type { RoutePrefill } from "@/lib/desk-business";
 import { removeExternalRoute, useLocalAssets } from "@/lib/local-store";
@@ -101,7 +102,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialVie
 
   return (
     <>
-      <div className={hub.toolbar} data-view={tab}>
+      <div className={hub.toolbar} data-view={tab} data-tour-target="hub-views">
         <Tabs
           value={tab}
           onChange={switchTab}
@@ -111,7 +112,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialVie
             { value: "cards", label: `知识卡 ${allCards.length}` },
           ]}
         />
-        <Button onClick={() => setShowForm(true)}>
+        <Button data-tour-target="hub-route-entry" onClick={() => setShowForm(true)}>
           <Plus size={16} aria-hidden="true" /> 录入外部航线
         </Button>
         <div className={hub.galleryTools} ref={setGalleryTools} />
@@ -121,7 +122,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialVie
 
       {tab === "routes" ? (
         <section aria-label="航线运价">
-          <div className={hub.filters}>
+          <div className={hub.filters} data-tour-target="hub-compare">
             <label>运输方式 <select value={mode} onChange={e => setMode(e.target.value)}>
               <option value="all">全部航线</option><option value="ocean">海运</option><option value="air">空运</option>
             </select></label>
@@ -140,11 +141,11 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialVie
                   </tr>
                 </thead>
                 <tbody role="rowgroup">
-                  {visibleRoutes.map((route) => {
+                  {visibleRoutes.map((route, index) => {
                     const ModeIcon = route.transport_mode === "air" ? Plane : Ship;
                     const isExternal = route.resource_tier === "external_partner";
                     return (
-                      <tr role="row" key={route.id}>
+                      <tr role="row" key={route.id} data-tour-target={index === 0 ? "hub-route-table" : undefined}>
                         <td role="cell" data-label="航线与服务">
                           <strong className={styles.routeCode}>
                             <ModeIcon size={15} aria-hidden="true" /> {route.pol} <ArrowRight size={13} aria-hidden="true" /> {route.pod}
@@ -195,7 +196,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialVie
                   })}
                 </tbody>
               </table>
-              {!visibleRoutes.length && <p className="section-body muted">没有匹配的航线。</p>}
+              {!visibleRoutes.length && <p className="section-body muted" data-tour-target="hub-route-table">没有匹配的航线。</p>}
             </div>
             <RouteComparison routes={visibleRoutes} today={today} />
           </div>
@@ -207,7 +208,7 @@ export function HubWorkspace({ products, cards, anchors, initialCard, initialVie
             requestAnimationFrame(scrollToExperience);
           }} />
           <section className="panel" aria-label="前辈怎么说" ref={knowledge}>
-            <div className="panel-heading"><h2><BookOpen size={17} aria-hidden="true" /> 前辈怎么说</h2></div>
+            <div className="panel-heading" data-tour-target="hub-knowledge"><h2><BookOpen size={17} aria-hidden="true" /> 前辈怎么说</h2><MascotBadge pose="scan" /></div>
             <div className="section-body">
               {activeAnchor ? <ZhihuResults key={activeAnchor.id} anchor={activeAnchor} canAdopt={draft !== null}
                 draft={draft ?? ""} onAdopt={(snippet) => {

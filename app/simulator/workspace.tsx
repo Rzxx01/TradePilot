@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BookOpen, ClipboardList, FilePenLine, MessageCircle, Send, ShieldAlert, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Badge, Button, Textarea } from "@/components/ui";
+import { MascotBadge } from "@/components/mascot-badge";
 import { ReviewCardForm, ReviewCards } from "@/components/review-card";
 import { getUserAiHeaders } from "@/lib/client-ai";
 import { matchingReviews } from "@/lib/fulfillment";
@@ -25,6 +26,14 @@ const missingNames: Record<string, string> = {
   incoterm: "条款和指定地点", special_cargo: "无线、带电及磁性", isf_filer: "ISF 申报责任方",
 };
 const roleNames = { buyer: "Jordan Reed · 美国采购经理", learner: "你 · 销售", operation: "演练操作回执" };
+const dockyTips: Record<string, [tip: string, card: string, label: string]> = {
+  inquiry_received: ["先问清货好日、件重尺与交接点，再开报价。", "fob-vs-fca", "FOB 与 FCA 交接"],
+  clarification: ["问清谁负责 ISF 申报，并约定拿回执的时间。", "isf-10-plus-2", "ISF 10+2 申报"],
+  solution_matching: ["先核补料、称重、进港三个截点，再比较船期。", "ocean-cutoff-vgm-si-cy", "美线截单三件套"],
+  quote_negotiation: ["想用首单成本价，先核特批范围、货好日和航次。", "first-shipment-approval", "首单成本价特批"],
+  booking_confirmation: ["等同航次的舱位和船期回执，再对客户确认。", "planned-and-actual-milestones", "核对履约时间"],
+  review: ["写下这轮的原话、核验动作和可复用回信。", "sourcing-privacy", "同行外采与客户脱敏"],
+};
 type CoachMode = "rewrite" | "review";
 type CoachResponse = { ok: false; error: string } | { ok: true; rewrite: string } | { ok: true; coaching: SimulatorCoaching };
 
@@ -134,9 +143,15 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
   const knowledgeLink = (id: string) => (
     <Link key={id} href={`/hub?card=${encodeURIComponent(id)}`} className="inline-action">{knowledge[id] ?? id}</Link>
   );
+  const tip = dockyTips[stage];
+  const help = tip && <details>
+    <summary>向 Docky 求助</summary>
+    <MascotBadge pose="scan" bubble={tip[0]} />
+    <p><Link href={`/hub?card=${tip[1]}`} className="inline-action">{tip[2]}</Link></p>
+  </details>;
 
   return <div className={styles.workspace}>
-    <ol className={styles.stages} ref={track} aria-label="业务进度" tabIndex={0}>
+    <ol className={styles.stages} ref={track} aria-label="业务进度" tabIndex={0} data-tour-target="simulator-stages">
       {stages.map(({ id, title }, index) => {
         const current = id === stage;
         const complete = !current && !!session?.visitedStages.some(visited => visited === id);
@@ -151,14 +166,14 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
       <div className="panel-heading"><h2><MessageCircle size={18} aria-hidden="true" /> 采购对话</h2></div>
       <ReviewCards cards={matchingReviews(knowledgeCards, [reviewTags])} />
       <div className={styles.log} ref={log} tabIndex={0} aria-label="对话记录">
-        {turns.map((turn, index) => <article className={styles.turn} data-role={turn.role} key={index}>
+        {turns.map((turn, index) => <article className={styles.turn} data-role={turn.role} key={index} data-tour-target={index === 0 ? "simulator-dialogue" : undefined}>
           <strong><span>{index + 1} · </span>{roleNames[turn.role]}</strong>
           <p lang={turn.role === "buyer" ? "en" : undefined}>{rewritten[index] ?? turn.text}</p>
         </article>)}
       </div>
       {!done && <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void submit({ kind: "send", text: draft }); }}>
         <label htmlFor="learner-message">给 Jordan 的回复</label>
-        <Textarea id="learner-message" ref={editor} rows={4} maxLength={1600} value={draft} disabled={busy || atLimit}
+        <Textarea id="learner-message" ref={editor} rows={4} maxLength={1600} value={draft} disabled={busy || atLimit} data-tour-target="simulator-composer"
           onChange={(event) => setDraft(event.target.value)} placeholder="可用中文或英文练习" />
         {session?.status && <div className={styles.feedback} role="alert">
           <strong><ShieldAlert size={17} aria-hidden="true" />{session.blocked ? "发送已拦截" : "操作暂不可用"}</strong>
@@ -166,7 +181,8 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
           {session.blocked && <code>{session.blocked.code}</code>}
         </div>}
         {session?.blocked && !atLimit && <div className={styles.coach}>
-          <div className={styles.actions}>
+          <div className={styles.actions} data-tour-target="simulator-rewrite">
+            <MascotBadge pose="alert" bubble="这句踩到承诺／泄密红线了。" />
             <Button size="sm" variant="secondary" disabled={processing} onClick={() => void requestCoach("rewrite")}>
               <Sparkles size={15} aria-hidden="true" />{coachMode === "rewrite" ? "生成改写中…" : "AI 帮我合规改写"}
             </Button>
@@ -185,14 +201,15 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
         {atLimit && <p className="muted">本轮已达练习上限，可结束并查看复盘。</p>}
         <div className={styles.actions}>
           <Button type="submit" disabled={processing || !draft.trim() || atLimit}><Send size={15} aria-hidden="true" />{busy ? "处理中…" : "发送回复"}</Button>
-          <Button type="button" variant="secondary" disabled={processing} onClick={() => void submit({ kind: "finish" })}>结束并复盘</Button>
+          <Button type="button" variant="secondary" disabled={processing} data-tour-target="simulator-finish" onClick={() => void submit({ kind: "finish" })}>结束并复盘</Button>
         </div>
       </form>}
     </section>
 
     {!done && <aside className="panel" aria-label="操作与待核项">
       <div className="panel-heading"><h2><ClipboardList size={18} aria-hidden="true" /> 操作与待核项</h2></div>
-      <div className={styles.operations}>
+      <div className={styles.operations} data-tour-target="simulator-operations">
+        {help}
         {actions.length === 0 && <label>
           <span>演练方式</span>
           <select value={exercise} onChange={(event) => setExercise(event.target.value === "approval" ? "approval" : "guide")} disabled={busy}>
@@ -214,7 +231,7 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
     {review && <section className={`panel ${styles.fullWidth}`} aria-label="本轮复盘">
       <div className="panel-heading"><h2><BookOpen size={18} aria-hidden="true" /> 本轮复盘</h2></div>
       <div className={styles.reviewBody}>
-        <div className={styles.scoreSummary}>
+        <div className={styles.scoreSummary} data-tour-target="simulator-composer">
           <div className={styles.ring} style={{ "--score": `${review.total}%` } as CSSProperties}
             role="meter" aria-label="本轮总分" aria-valuemin={0} aria-valuemax={100} aria-valuenow={review.total}>
             <span><b>{review.total}</b> / 100</span>
@@ -225,7 +242,10 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
           </div></div>
         </div>
         <section className={styles.coach} aria-label="AI 带教点评">
-          <h3>AI 带教点评</h3>
+          <div className={styles.actions} data-tour-target="simulator-review">
+            <MascotBadge pose={review.total >= 80 ? "cheer" : "scan"} size="md" />
+            <h3>AI 带教点评</h3>
+          </div>
           {!coaching && <div className={styles.actions}>
             <Button variant="secondary" size="sm" disabled={processing || !(review.sentences.length || review.blocks.length)}
               onClick={() => void requestCoach("review")}><Sparkles size={15} aria-hidden="true" />
@@ -258,7 +278,7 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
           })}
         </div>
         {review.blocks.length > 0 && <section>
-          <h3>发送前拦截</h3>
+          <h3 data-tour-target="simulator-rewrite">发送前拦截</h3>
           {review.blocks.map((block, index) => <article className={styles.reviewLine} key={index}>
             <blockquote>{block.attempt_text}</blockquote><p>{block.message}</p>
             <p lang="en">{block.rewrite}</p>{knowledgeLink(block.card)}
@@ -277,6 +297,7 @@ export function SimulatorWorkspace({ opening, stages, operationNames, knowledge,
           <ul>{session.warnings.map(({ code, message }) => <li key={code}>{message}</li>)}</ul>
         </details>}
         <section><h3>关联知识卡</h3><div className={styles.actions}>{review.cardIds.map(knowledgeLink)}</div></section>
+        {help}
         <section>
           <h3>保存本轮经验</h3>
           {coaching && !cardExample && <Button size="sm" variant="secondary" onClick={fillReviewCard}>

@@ -113,7 +113,8 @@
 .sectionHead p, .inventory p { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; font: 12px ui-monospace, Consolas, monospace; }
 .sectionHead p::before, .inventory p::before { content: ""; width: 20px; height: 2px; background: #3788e9; }
 .inventory dd { font-variant-numeric: tabular-nums; }
-.homeFooter { display: flex; justify-content: space-between; padding: 22px 5%; background: #102f49; color: white; font-size: 12px; }
+.homeFooter { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 22px 5%; background: #102f49; color: white; font-size: 12px; }
+.homeFooter a { display: inline-flex; align-items: center; gap: 7px; }
 @media (min-width: 701px) {
   .features { display: flex; gap: 4px; }
   .features a { flex: 1; min-width: 0; height: 275px; }

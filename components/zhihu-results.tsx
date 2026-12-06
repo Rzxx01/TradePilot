@@ -6,6 +6,7 @@ import { reportMode, type RunMode } from "@/lib/run-mode";
 import type { ZhihuAnchor } from "@/lib/seed-data";
 import type { ZhihuRef } from "@/shared/schema";
 import { Badge, Button } from "./ui";
+import { MascotBadge } from "./mascot-badge";
 import styles from "./zhihu-results.module.css";
 
 function Summary({ text }: { text: string }) {
@@ -110,7 +111,7 @@ export function ZhihuResults({ anchor, onAdopt, canAdopt, draft = "", onMerge, c
           </a>
         </div>
         {merge?.url === ref.url && <p role="status" className={merge.tip ? styles.pitfall : "muted"}>
-          {merge.tip && <strong>已写入双语草稿 · 本票避坑条件 </strong>}{merge.message}
+          {merge.tip && <><MascotBadge pose="scan" /> <strong>已写入双语草稿 · 本票避坑条件 </strong></>}{merge.message}
         </p>}
         {!canAdopt && <p className="muted">在工作台解析询盘后即可采纳。</p>}
       </article>;
