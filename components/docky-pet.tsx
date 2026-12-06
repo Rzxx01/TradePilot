@@ -1,0 +1,332 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ArrowRight, Copy, GripHorizontal, Send, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { Button } from "@/components/ui";
+import { getUserAiHeaders } from "@/lib/client-ai";
+import { useLocalAssets } from "@/lib/local-store";
+import { readDockyContext, redactDockyText, type DockyRoute } from "./docky-context";
+import styles from "./docky-pet.module.css";
+
+const DockyModel = dynamic(() => import("./docky-model"), {
+  ssr: false,
+  loading: () => <Image src="/assets/mascot/docky-wave.svg" alt="" fill sizes="140px" />,
+});
+const routes: Record<string, DockyRoute | undefined> = {
+  "/": "home", "/desk": "desk", "/simulator": "simulator", "/simulator/cases": "simulator", "/hub": "hub", "/timeline": "timeline",
+};
+const scenes = {
+  home: ["首页", "30 秒了解贸航怎么用"],
+  desk: ["询盘工作台", "标出这票最急 3 个缺口", "白话解释当前风险预警", "写一句温和催客补资料短句"],
+  simulator: ["出海实战沙盘", "客户压价/催保舱怎么回不踩红线？", "给我 6 阶段必查防踩坑口诀"],
+  hub: ["知识与外部资源库", "快船 vs 空运怎么按急缓推荐？", "把专业条款翻成客户口语"],
+  timeline: ["履约时间线", "排查下阶段最易漏截点（SI/VGM/ISF）", "生成进度更新安抚短讯"],
+};
+const tips = [
+  "ISF 10+2 通常要在美线海运货物装船前至少 24 小时完成申报。",
+  "普通空运按 1 m³ 约 167 kg 换算体积重，再与毛重比较取较大值，具体系数以承运人规则为准。",
+  "LCL 是拼箱，FCL 是整柜。拼箱还要核对集货仓截点。",
+];
+type Mood = "wave" | "scan" | "alert" | "cheer";
+type Turn = { question: string; reply: string; copyText?: string | null };
+type Result = { ok: true; mood: Mood; reply: string; copyText: string | null } | { ok: false; error: string };
+type Point = { x: number; y: number };
+const origin: Point = { x: 0, y: 0 };
+const positionKey = "tradepilot.docky.position";
+const greetingKey = "tradepilot.docky.greeted";
+const mobileQuery = "(max-width: 640px)";
+
+export function DockyPet({ has3dModel }: { has3dModel: boolean }) {
+  const route = routes[usePathname()];
+  const assets = useLocalAssets();
+  const panelId = useId();
+  const dock = useRef<HTMLElement>(null);
+  const visual = useRef<HTMLDivElement>(null);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const saved = useRef<Point>(origin);
+  const position = useRef<Point>(origin);
+  const drag = useRef<{ pointer: number; start: Point; position: Point; moved: boolean }>(null);
+  const ignoreClick = useRef(false);
+  const clickTimer = useRef<number>(undefined);
+  const pending = useRef<AbortController>(null);
+  const tipIndex = useRef(0);
+  const [open, setOpen] = useState(false);
+  const [mobile, setMobile] = useState<boolean | null>(null);
+  const [paused, setPaused] = useState(true);
+  const [mood, setMood] = useState<Mood>("wave");
+  const [bubble, setBubble] = useState("");
+  const [bounce, setBounce] = useState(0);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [question, setQuestion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  function place({ x, y }: Point) {
+    const element = dock.current;
+    if (!element) return;
+    const left = Math.min(0, 20 - element.offsetLeft);
+    const top = Math.min(0, 20 - element.offsetTop);
+    position.current = { x: Math.min(0, Math.max(left, x)), y: Math.min(0, Math.max(top, y)) };
+    element.style.transform = "translate(" + position.current.x + "px, " + position.current.y + "px)";
+    const figure = visual.current;
+    if (figure) {
+      const rect = figure.getBoundingClientRect();
+      element.toggleAttribute("data-near-top", rect.top < 115);
+      element.toggleAttribute("data-near-left", rect.right < 200);
+    }
+  }
+
+  useEffect(() => {
+    const mobileMedia = window.matchMedia(mobileQuery);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const update = () => {
+      setMobile(mobileMedia.matches);
+      setPaused(document.hidden || reduced.matches);
+    };
+    update();
+    try {
+      const stored = JSON.parse(localStorage.getItem(positionKey) ?? "null");
+      if (Number.isFinite(stored?.x) && Number.isFinite(stored?.y)) saved.current = stored;
+      if (!sessionStorage.getItem(greetingKey)) {
+        sessionStorage.setItem(greetingKey, "1");
+        if (!mobileMedia.matches) {
+          setBubble("嗨，我是 Docky。今天哪票需要搭把手？");
+          setBounce((value) => value + 1);
+        }
+      }
+    } catch {}
+    let frame = 0;
+    let pointer: Point = origin;
+    function look(event: globalThis.PointerEvent) {
+      if (document.hidden || reduced.matches || mobileMedia.matches || !fine.matches || drag.current) return;
+      pointer = { x: event.clientX, y: event.clientY };
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!visual.current || document.hidden || reduced.matches || drag.current) return;
+        const x = (2 * pointer.x / window.innerWidth - 1) * 18;
+        const y = (2 * pointer.y / window.innerHeight - 1) * 8;
+        visual.current.style.setProperty("--look-x", x + "deg");
+        visual.current.style.setProperty("--look-y", -y + "deg");
+        visual.current.querySelector("model-viewer")?.setAttribute("camera-orbit", x + "deg " + (75 + y) + "deg auto");
+      });
+    }
+    mobileMedia.addEventListener("change", update);
+    reduced.addEventListener("change", update);
+    document.addEventListener("visibilitychange", update);
+    window.addEventListener("pointermove", look, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(clickTimer.current);
+      mobileMedia.removeEventListener("change", update);
+      reduced.removeEventListener("change", update);
+      document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("pointermove", look);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!dock.current) return;
+    const fit = () => { if (!drag.current) place(saved.current); };
+    const observer = new ResizeObserver(fit);
+    observer.observe(dock.current);
+    window.addEventListener("resize", fit);
+    fit();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [route]);
+
+  useEffect(() => {
+    setTurns([]);
+    setQuestion("");
+    setNotice("");
+    setMood("wave");
+    setBusy(false);
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [route]);
+
+  useEffect(() => {
+    if (!bubble) return;
+    const timer = window.setTimeout(() => setBubble(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [bubble, bounce]);
+
+  useEffect(() => {
+    if (!bounce || paused) return;
+    const motion = visual.current?.animate([
+      { transform: "translateY(0) scale(0.92, 1.08)", offset: 0 },
+      { transform: "translateY(-16px) scale(1.04, 0.97)", offset: 0.35 },
+      { transform: "translateY(0) scale(0.96, 1.03)", offset: 0.68 },
+      { transform: "translateY(-3px)", offset: 0.85 },
+      { transform: "translateY(0)", offset: 1 },
+    ], { duration: 560, easing: "ease-out" });
+    return () => motion?.cancel();
+  }, [bounce, paused]);
+
+  function startDrag(event: PointerEvent<HTMLElement>) {
+    if (!event.isPrimary || event.button !== 0 || drag.current) return;
+    ignoreClick.current = false;
+    window.clearTimeout(clickTimer.current);
+    drag.current = { pointer: event.pointerId, start: { x: event.clientX, y: event.clientY }, position: position.current, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveDrag(event: PointerEvent<HTMLElement>) {
+    const current = drag.current;
+    if (!current || current.pointer !== event.pointerId) return;
+    const x = event.clientX - current.start.x;
+    const y = event.clientY - current.start.y;
+    if (!current.moved && Math.hypot(x, y) < 4) return;
+    current.moved = true;
+    place({ x: current.position.x + x, y: current.position.y + y });
+  }
+
+  function stopDrag(event: PointerEvent<HTMLElement>) {
+    if (drag.current?.pointer !== event.pointerId) return;
+    const { moved } = drag.current;
+    drag.current = null;
+    if (!moved) return;
+    ignoreClick.current = true;
+    saved.current = position.current;
+    try { localStorage.setItem(positionKey, JSON.stringify(saved.current)); } catch {}
+  }
+
+  const dragEvents = { onPointerDown: startDrag, onPointerMove: moveDrag, onPointerUp: stopDrag, onLostPointerCapture: stopDrag };
+
+  function close() {
+    setOpen(false);
+    setBubble("");
+    launcher.current?.focus();
+  }
+
+  function showTip() {
+    setBubble(tips[tipIndex.current++ % tips.length]);
+    setBounce((value) => value + 1);
+  }
+
+  function toggle() {
+    setBubble("");
+    if (!open) requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }));
+    setOpen(!open);
+  }
+
+  async function ask(text: string) {
+    if (!route || pending.current || !text.trim()) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setNotice("");
+    setBubble("");
+    const cleaned = redactDockyText(text.trim()).slice(0, 500);
+    let turn: Turn;
+    try {
+      const response = await fetch("/api/ai/assist", {
+        method: "POST", signal: controller.signal,
+        headers: { "Content-Type": "application/json", ...getUserAiHeaders() },
+        body: JSON.stringify({ action: "mascot_help", route, question: cleaned, contextSummary: readDockyContext(route, assets) }),
+      });
+      const result: Result = await response.json();
+      if (controller.signal.aborted) return;
+      if (result.ok) {
+        setMood(result.mood);
+        turn = { question: cleaned, reply: result.reply, copyText: result.copyText };
+      } else {
+        setMood("alert");
+        turn = { question: cleaned, reply: result.error };
+      }
+    } catch {
+      if (controller.signal.aborted) return;
+      setMood("alert");
+      turn = { question: cleaned, reply: "暂时无法连接 Docky，请稍后重试。" };
+    }
+    pending.current = null;
+    setBusy(false);
+    setTurns((current) => [...current.slice(-2), turn]);
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice("话术已复制");
+    } catch {
+      setNotice("无法访问剪贴板，可选中话术手动复制");
+    }
+  }
+
+  if (!route) return null;
+  const [scene, ...shortcuts] = scenes[route];
+  const pose = busy ? "scan" : mood;
+  const showModel = has3dModel && (mobile === false || open);
+
+  return <aside className={styles.dock} ref={dock} aria-label="Docky 副驾驶" data-open={open} data-paused={paused}>
+    {open && <section id={panelId} className={styles.panel} aria-label="向 Docky 提问" onKeyDown={(event) => {
+      if (event.key === "Escape") { event.stopPropagation(); close(); }
+    }}>
+      <header className={styles.heading}>
+        <div><h2>Docky</h2><span>{scene}</span></div>
+        <Button ref={closeButton} variant="ghost" size="sm" aria-label="关闭 Docky" onClick={close}><X size={18} /></Button>
+      </header>
+      <div className={styles.shortcuts}>
+        {shortcuts.map((text) => <Button key={text} variant="secondary" size="sm" disabled={busy} onClick={() => void ask(text)}>{text}</Button>)}
+        {route === "home" && <Link className="inline-action" href="/desk" onClick={close}>刚收到询盘，直接去开工 <ArrowRight size={15} aria-hidden="true" /></Link>}
+      </div>
+      {(turns.length > 0 || busy) && <div className={styles.turns} role="log" aria-label="最近三轮问答">
+        {turns.map((turn, index) => <div key={index}>
+          <p className={styles.question}>{turn.question}</p>
+          <p>{turn.reply}</p>
+          {turn.copyText && <div className={styles.phrase}><p>{turn.copyText}</p>
+            <Button variant="ghost" size="sm" onClick={() => void copy(turn.copyText!)}><Copy size={14} aria-hidden="true" />一键复制话术</Button>
+          </div>}
+        </div>)}
+        {busy && <p className="muted">Docky 正在查找建议…</p>}
+      </div>}
+      <form className={styles.form} onSubmit={(event) => {
+        event.preventDefault();
+        if (!question.trim()) return;
+        void ask(question);
+        setQuestion("");
+      }}>
+        <input className="input" value={question} onChange={(event) => setQuestion(event.target.value)} aria-label="给 Docky 的问题"
+          placeholder="问 Docky…" maxLength={500} />
+        <Button type="submit" size="sm" disabled={busy || !question.trim()} aria-label="发送问题"><Send size={16} aria-hidden="true" /></Button>
+      </form>
+      <span className={styles.notice} role="status">{notice}</span>
+    </section>}
+    <div className={styles.launcher} data-model={showModel}>
+      {bubble && <p className={styles.bubble} role="status">{bubble}</p>}
+      <div className={styles.figure} ref={visual} data-mood={pose} data-busy={busy || undefined} data-feedback={turns.length > 0 || undefined}>
+        <div className={styles.motion}>
+          {showModel ? <DockyModel paused={paused} /> : <>
+            <Image className={styles.pose} src={"/assets/mascot/docky-" + pose + ".svg"} alt="" fill sizes="(max-width: 640px) 48px, 140px" />
+            {pose !== "wave" && <Image className={styles.mobileWave} src="/assets/mascot/docky-wave.svg" alt="" fill sizes="48px" />}
+          </>}
+        </div>
+      </div>
+      <button ref={launcher} className={styles.trigger} type="button" aria-label={open ? "收起 Docky" : "打开 Docky"}
+        aria-expanded={open} aria-controls={open ? panelId : undefined} {...(mobile ? dragEvents : {})}
+        onClick={(event) => {
+          if (ignoreClick.current) { ignoreClick.current = false; return; }
+          if (mobile || event.detail === 0) toggle();
+          else if (event.detail === 1) {
+            window.clearTimeout(clickTimer.current);
+            clickTimer.current = window.setTimeout(toggle, 250);
+          }
+        }} onDoubleClick={() => {
+          window.clearTimeout(clickTimer.current);
+          if (!ignoreClick.current) showTip();
+        }} />
+      <div className={styles.base} title="拖动 Docky" {...dragEvents}><GripHorizontal size={21} aria-hidden="true" /></div>
+    </div>
+  </aside>;
+}
